@@ -234,7 +234,7 @@ internal object TelegramPrivateSession {
                 "use_chat_info_database" to true, "use_message_database" to false, "use_secret_chats" to false,
                 "api_id" to identifier, "api_hash" to hash,
                 "system_language_code" to "ru", "device_model" to "Android",
-                "system_version" to Build.VERSION.RELEASE, "application_version" to "Редактор",
+                "system_version" to Build.VERSION.RELEASE, "application_version" to "Редактор для ТГ",
             )
         } finally {
             key.fill(0)

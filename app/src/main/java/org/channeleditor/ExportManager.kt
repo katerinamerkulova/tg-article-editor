@@ -123,7 +123,7 @@ object ExportManager {
         fun write(entries: List<DiaryEntry>, destination: Uri) {
             try {
                 startPage()
-                drawText("Редактор", titlePaint, 24)
+                drawText("Редактор для ТГ", titlePaint, 24)
                 drawText("Экспорт ${SimpleDateFormat("d MMMM yyyy", Locale("ru")).format(Date())}", mutedPaint, 34)
                 var previousDay = ""
                 entries.forEach { entry ->
