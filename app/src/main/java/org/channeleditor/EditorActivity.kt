@@ -65,6 +65,7 @@ class EditorActivity : Activity() {
     private var entryId = 0L
     private var day = LocalDate.now().toString()
     private var populated = false
+    private lateinit var heading: EditText
     private var dirty = false
     private var saving = false
     private var sharing = false
@@ -82,10 +83,17 @@ class EditorActivity : Activity() {
         attach = findViewById(R.id.btnAttach)
         compression = findViewById(R.id.txtCompression)
         status = findViewById(R.id.txtEditorStatus)
-        findViewById<TextView>(R.id.txtTitle).text = if (entryId == 0L) "Новая запись" else "Запись"
+        findViewById<TextView>(R.id.txtTitle).text = if (entryId == 0L) "Новая статья" else "Статья"
         findViewById<Button>(R.id.btnBack).setOnClickListener { onBackPressed() }
         findViewById<Button>(R.id.btnDelete).setOnClickListener { confirmDelete() }
         findViewById<Button>(R.id.btnDate).setOnClickListener { chooseDate() }
+        heading = findViewById(R.id.articleHeading)
+        heading.isEnabled = entryId == 0L
+        heading.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) { if (populated) dirty = true }
+        })
         attach.setOnClickListener { choosePhotos() }
         saveButton.setOnClickListener { save() }
         draftButton.setOnClickListener { save(openDraft = true) }
@@ -99,10 +107,11 @@ class EditorActivity : Activity() {
         if (entryId == 0L) {
             populated = true
             rows += Row.Text(SpannableStringBuilder())
-            renderRows(0, 0)
+            renderRows()
+            heading.requestFocus()
             updateButtons()
         } else {
-            status.text = "Загрузка записи..."
+            status.text = "Загрузка статьи..."
             loadEntry()
         }
     }
@@ -110,7 +119,7 @@ class EditorActivity : Activity() {
     private fun loadEntry() {
         Api.getEntry(this, entryId) { result ->
             result.onFailure {
-                status.text = it.message ?: "Не удалось загрузить запись"
+                status.text = it.message ?: "Не удалось загрузить статью"
                 compression.text = "Закройте и попробуйте ещё раз"
             }
             result.onSuccess { entry ->
@@ -140,7 +149,10 @@ class EditorActivity : Activity() {
 
     private fun populate(entry: DiaryEntry, bitmaps: Map<String, Bitmap>) {
         rows.clear()
-        entry.blocks.forEach { block ->
+        val title = entry.blocks.firstOrNull()?.takeIf { it.heading && it.type == "text" }
+        heading.setText(title?.text.orEmpty())
+        heading.isEnabled = true
+        entry.blocks.drop(if (title == null) 0 else 1).forEach { block ->
             if (block.type == "text") rows += Row.Text(ContentMapper.text(block))
             else rows += Row.Photo(
                 name = block.name,
@@ -193,7 +205,7 @@ class EditorActivity : Activity() {
             setTextColor(getColor(R.color.text))
             setHintTextColor(getColor(R.color.text_muted))
             hint = when {
-                index == 0 -> "Начните писать..."
+                index == 0 -> "Начните писать статью…"
                 rows.getOrNull(index - 1) is Row.Photo && rows.getOrNull(index + 1) is Row.Photo ->
                     "Текст между фото"
                 else -> ""
@@ -270,7 +282,7 @@ class EditorActivity : Activity() {
         val image = ImageView(this).apply {
             setImageBitmap(row.bitmap)
             scaleType = ImageView.ScaleType.CENTER_CROP
-            contentDescription = if (row.canCrop) "Фото записи. Кадрировать" else "Фото записи"
+            contentDescription = if (row.canCrop) "Фото статьи. Кадрировать" else "Фото статьи"
             if (row.canCrop) setOnClickListener { chooseCrop(row) }
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, imageHeight)
         }
@@ -286,7 +298,7 @@ class EditorActivity : Activity() {
             setOnClickListener {
                 if (saving || rows.getOrNull(index) !== row) return@setOnClickListener
                 AlertDialog.Builder(this@EditorActivity)
-                    .setTitle("Удалить фото из записи?")
+                    .setTitle("Удалить фото из статьи?")
                     .setNegativeButton("Отмена", null)
                     .setPositiveButton("Удалить") { _, _ ->
                         val currentIndex = rows.indexOfFirst { it === row }
@@ -533,7 +545,11 @@ class EditorActivity : Activity() {
         renderRows(focusIndex, cursor)
     }
 
-    private fun currentBlocks(): List<ContentBlock> = rows.mapNotNull { row ->
+    private fun currentBlocks(): List<ContentBlock> = listOfNotNull(
+        heading.text.toString().trim().takeIf { it.isNotEmpty() }?.let {
+            ContentBlock("text", it, listOf(StyleEntity("bold", 0, it.length)), heading = true)
+        }
+    ) + rows.mapNotNull { row ->
         when (row) {
             is Row.Text -> ContentMapper.fromText(row.text)
             is Row.Photo -> ContentBlock("photo", name = row.name, width = row.width, height = row.height)
@@ -564,13 +580,13 @@ class EditorActivity : Activity() {
                 dirty = day != entryDay || currentBlocks() != blocks
                 setResult(RESULT_OK)
                 if (openDraft) {
-                    findViewById<TextView>(R.id.txtTitle).text = "Запись"
+                    findViewById<TextView>(R.id.txtTitle).text = "Статья"
                     findViewById<Button>(R.id.btnDelete).visibility = View.VISIBLE
-                    status.text = "Запись сохранена на телефоне."
+                    status.text = "Статья сохранена на телефоне."
                     updateButtons()
-                    TelegramArticleActivity.show(this, entryDay, blocks, target)
+                    TelegramArticleActivity.show(this, blocks, target)
                 } else {
-                    Toast.makeText(this, "Запись сохранена", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Статья сохранена", Toast.LENGTH_SHORT).show()
                     finish()
                 }
             }
@@ -606,7 +622,7 @@ class EditorActivity : Activity() {
     private fun shareDraft(text: String, photos: List<String>) {
         sharing = true
         updateButtons()
-        status.text = "Подготовка записи…"
+        status.text = "Подготовка статьи…"
         EntryShare.prepare(this, text, photos) { result ->
             if (isDestroyed || isFinishing) return@prepare
             sharing = false
@@ -622,15 +638,15 @@ class EditorActivity : Activity() {
             result.onFailure {
                 status.text = if (text.isNotBlank() && photos.isNotEmpty())
                     "Не удалось подготовить фото. Попробуйте ещё раз или выберите «Только текст»."
-                else "Не удалось подготовить запись. Проверьте подключение и попробуйте ещё раз."
+                else "Не удалось подготовить статью. Проверьте подключение и попробуйте ещё раз."
             }
         }
     }
 
     private fun confirmDelete() {
         AlertDialog.Builder(this)
-            .setTitle("Удалить запись?")
-            .setMessage("Запись будет удалена только с этого телефона. Прежний сервер не изменится.")
+            .setTitle("Удалить статью?")
+            .setMessage("Статья будет удалена только с этого телефона. Прежний сервер не изменится.")
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Удалить") { _, _ ->
                 Api.deleteEntry(this, entryId) { result ->

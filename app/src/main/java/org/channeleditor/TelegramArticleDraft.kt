@@ -3,9 +3,6 @@ package org.channeleditor
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 internal fun td(type: String, vararg fields: Pair<String, Any>): JSONObject =
     JSONObject().put("@type", type).apply { fields.forEach { (key, value) -> put(key, value) } }
@@ -16,19 +13,15 @@ internal object TelegramArticle {
         "strike" to "richTextStrikethrough", "underline" to "richTextUnderline",
     )
 
-    private val dateFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.forLanguageTag("ru"))
-
-    // Use fixed Russian abbreviations: locale data can put periods after short weekday names.
-    private val shortWeekdays = listOf("пн", "вт", "ср", "чт", "пт", "сб", "вс")
-
-    fun input(day: String, blocks: List<ContentBlock>, photo: (String) -> File): JSONObject {
-        val date = LocalDate.parse(day)
-        val title = "${date.format(dateFormat)} (${shortWeekdays[date.dayOfWeek.value - 1]})"
-        val pages = JSONArray().put(td("inputPageBlockSectionHeading",
-            "text" to td("richTextPlain", "text" to title), "size" to 1))
+    fun input(blocks: List<ContentBlock>, photo: (String) -> File): JSONObject {
+        val pages = JSONArray()
         blocks.forEach { b ->
             when (b.type) {
-                "text" -> if (b.text.isNotBlank()) appendParagraphs(pages, b.text, b.styles)
+                "text" -> if (b.text.isNotBlank()) {
+                    if (b.heading) pages.put(td("inputPageBlockSectionHeading",
+                        "text" to td("richTextPlain", "text" to b.text), "size" to 1))
+                    else appendParagraphs(pages, b.text, b.styles)
+                }
                 "photo" -> {
                     val file = photo(b.name)
                     require(file.isFile && file.length() in 1..10_000_000L &&
@@ -46,7 +39,7 @@ internal object TelegramArticle {
                 else -> throw IllegalArgumentException("Тип блока статьи не поддерживается.")
             }
         }
-        require(pages.length() > 1) { "Напишите текст или добавьте фото." }
+        require(pages.length() > 0) { "Напишите текст или добавьте фото." }
         return td("inputRichMessage", "source" to td("richMessageSourceBlocks", "blocks" to pages),
             "is_rtl" to false, "detect_automatic_blocks" to false)
     }

@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         val request = ++generation
         loading = true
         status.visibility = View.VISIBLE
-        status.text = "Загрузка записей..."
+        status.text = "Загрузка статей..."
         Api.listEntries(this, if (append) nextBefore else "") { result ->
             if (request != generation) return@listEntries
             loading = false
@@ -91,7 +91,7 @@ class MainActivity : Activity() {
         val request = ++generation
         loading = true
         status.visibility = View.VISIBLE
-        status.text = "Поиск по всем записям..."
+        status.text = "Поиск по статьям..."
         Api.searchEntries(this, query) { result ->
             if (request != generation) return@searchEntries
             loading = false
@@ -129,7 +129,7 @@ class MainActivity : Activity() {
         }
         if (nextBefore.isNotEmpty()) {
             val more = Button(this).apply {
-                text = "Ещё записи"
+                text = "Ещё статьи"
                 isAllCaps = false
                 setTextColor(getColor(R.color.primary_dark))
                 setOnClickListener { load(true) }
@@ -140,22 +140,19 @@ class MainActivity : Activity() {
 
     private fun renderEmpty() {
         feed.removeAllViews()
-        val empty = TextView(this).apply {
-            text = "Пока нет записей\n\nНажмите + и напишите первую. Старые записи можно перенести в настройках."
+        if (query.isNotEmpty()) return
+        feed.addView(TextView(this).apply {
+            text = "Первая статья\n\nДобавьте заголовок, текст и фотографии. Сохраните статью на телефоне или нажмите «Черновик», чтобы перенести её в Telegram.\n\nПубликацию вы подтверждаете в Telegram."
             gravity = Gravity.CENTER
-            textSize = 16f
-            setTextColor(getColor(R.color.text_muted))
-            setPadding(dp(24), dp(100), dp(24), dp(60))
-        }
-        feed.addView(empty, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            textSize = 17f
+            setTextColor(getColor(R.color.text))
+            setPadding(dp(20), dp(40), dp(20), dp(24))
+        })
         feed.addView(Button(this).apply {
-            text = "Перенести старые записи"
+            text = "Написать статью"
             isAllCaps = false
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, SettingsActivity::class.java)
-                    .putExtra(SettingsActivity.EXTRA_SHOW_RECOVERY, true))
-            }
-        }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setOnClickListener { startActivity(Intent(this@MainActivity, EditorActivity::class.java)) }
+        })
     }
 
     private fun dayView(day: String): TextView = TextView(this).apply {
@@ -197,7 +194,7 @@ class MainActivity : Activity() {
                 val height = (width.toFloat() * block.height / block.width).toInt().coerceAtMost(dp(560))
                 val image = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
-                    contentDescription = "Фото записи"
+                    contentDescription = "Фото статьи"
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height)
                         .apply { topMargin = dp(12) }
                 }
@@ -222,7 +219,7 @@ class MainActivity : Activity() {
 
     private fun confirmDelete(entry: DiaryEntry) {
         AlertDialog.Builder(this)
-            .setTitle("Удалить запись?")
+            .setTitle("Удалить статью?")
             .setMessage(dayShort(entry.day))
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Удалить") { _, _ ->

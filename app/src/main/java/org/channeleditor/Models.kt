@@ -20,6 +20,7 @@ data class ContentBlock(
     val name: String = "",
     val width: Int = 0,
     val height: Int = 0,
+    val heading: Boolean = false,
 )
 
 data class DiaryEntry(
@@ -53,7 +54,7 @@ object EntryJson {
                     val style = styleArray.getJSONObject(j)
                     styles += StyleEntity(style.getString("type"), style.getInt("start"), style.getInt("end"))
                 }
-                blocks += ContentBlock("text", block.getString("text"), styles)
+                blocks += ContentBlock("text", block.getString("text"), styles, heading = block.optBoolean("heading"))
             }
         }
         return DiaryEntry(
@@ -81,6 +82,7 @@ object EntryJson {
                 item.put("name", block.name).put("width", block.width).put("height", block.height)
             } else {
                 item.put("text", block.text)
+                if (block.heading) item.put("heading", true)
                 val styles = JSONArray()
                 block.styles.forEach {
                     styles.put(JSONObject().put("type", it.type).put("start", it.start).put("end", it.end))

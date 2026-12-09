@@ -12,7 +12,7 @@
 
         <TextView
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" android:text="Записи и фото хранятся на этом телефоне. Интернет и токен для новых записей не нужны. Перед удалением приложения или сменой телефона сделайте экспорт."
+            android:layout_marginTop="8dp" android:text="Статьи и фото хранятся на этом телефоне. Писать можно без интернета. Перед удалением приложения или сменой телефона сделайте экспорт."
             android:textColor="@color/text_muted" android:textSize="14sp" />
 
         <Button
@@ -63,7 +63,7 @@
 
         <TextView
             android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
-            android:text="Выберите любой канал для черновиков. Редактор не публикует посты."
+            android:text="Выберите открытый или закрытый канал. Опубликовать статью можно в самом Telegram."
             android:textColor="@color/text_muted" android:textSize="13sp" />
 
         <TextView
@@ -74,7 +74,7 @@
         <Button
             android:id="@+id/btnChooseTelegramChannel" android:layout_width="match_parent" android:layout_height="52dp"
             android:layout_marginTop="8dp" android:background="@drawable/bg_editor"
-            android:text="Выбрать любой канал" android:textAllCaps="false"
+            android:text="Выбрать канал" android:textAllCaps="false"
             android:textColor="@color/primary_dark" android:textSize="16sp" />
 
         <Button

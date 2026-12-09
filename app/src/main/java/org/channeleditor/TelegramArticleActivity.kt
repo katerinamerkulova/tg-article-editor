@@ -16,7 +16,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
-import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
@@ -57,12 +56,12 @@ class TelegramArticleActivity : Activity() {
         }
         panel.addView(disconnectButton)
         panel.addView(Button(this).apply {
-            text = if (configureOnly) "Назад к настройкам" else "Назад к записи"
+            text = if (configureOnly) "Назад к настройкам" else "Назад к статье"
             setOnClickListener { finish() }
         })
         val target = draft?.target
         when {
-            draft == null && !configureOnly -> status.text = "Черновик в редакторе больше не открыт. Вернитесь к записи."
+            draft == null && !configureOnly -> status.text = "Черновик в редакторе больше не открыт. Вернитесь к статье."
             !TelegramTdSession.included(this) ->
                 status.text = "В этой сборке нет официальной библиотеки TDLib. Ничего не отправлено."
             target != null -> {
@@ -306,7 +305,7 @@ class TelegramArticleActivity : Activity() {
         val copies = mutableMapOf<String, File>()
         var writing = false
         try {
-            val data = TelegramArticle.input(current.day.toString(), current.blocks) { name -> copies.getOrPut(name) {
+            val data = TelegramArticle.input(current.blocks) { name -> copies.getOrPut(name) {
                 if (!copyDir.isDirectory && !copyDir.mkdirs()) error("Не удалось подготовить копию фото.")
                 PhotoStore.fileSync(applicationContext, name).copyTo(File(copyDir, "${UUID.randomUUID()}.jpg"))
             } }
@@ -387,7 +386,7 @@ class TelegramArticleActivity : Activity() {
     }
 
     companion object {
-        private data class Selection(val id: String, val day: LocalDate, val blocks: List<ContentBlock>, val target: Prefs.TelegramTarget?)
+        private data class Selection(val id: String, val blocks: List<ContentBlock>, val target: Prefs.TelegramTarget?)
         private val selection = AtomicReference<Selection?>()
         private val tasks = Executors.newSingleThreadExecutor()
 
@@ -395,9 +394,9 @@ class TelegramArticleActivity : Activity() {
             c.startActivity(Intent(c, TelegramArticleActivity::class.java).putExtra("configure", true))
         }
 
-        internal fun show(c: Context, day: String, blocks: List<ContentBlock>, target: Prefs.TelegramTarget?) {
+        internal fun show(c: Context, blocks: List<ContentBlock>, target: Prefs.TelegramTarget?) {
             val id = UUID.randomUUID().toString()
-            selection.set(Selection(id, LocalDate.parse(day), blocks.toList(), target))
+            selection.set(Selection(id, blocks.toList(), target))
             c.startActivity(Intent(c, TelegramArticleActivity::class.java).putExtra("selection", id))
         }
     }

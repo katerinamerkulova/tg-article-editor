@@ -16,7 +16,7 @@
 
         <TextView
             android:id="@+id/txtTitle" android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:fontFamily="sans-serif-medium" android:text="Новая запись"
+            android:layout_weight="1" android:fontFamily="sans-serif-medium" android:text="Новая статья"
             android:textColor="@color/text" android:textSize="19sp" />
 
         <Button
@@ -64,10 +64,20 @@
     <ScrollView
         android:id="@+id/editorScroll" android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1" android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <EditText android:id="@+id/articleHeading"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp" android:minHeight="52dp"
+                android:hint="Заголовок (необязательно)" android:inputType="textCapSentences"
+                android:imeOptions="actionNext" android:saveEnabled="false"
+                android:textSize="21sp" android:textStyle="bold"
+                android:textColor="@color/text" android:textColorHint="@color/text_muted" />
         <LinearLayout
             android:id="@+id/editorContainer" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_margin="12dp" android:background="@drawable/bg_editor"
             android:orientation="vertical" android:paddingVertical="8dp" />
+        </LinearLayout>
     </ScrollView>
 
     <TextView
