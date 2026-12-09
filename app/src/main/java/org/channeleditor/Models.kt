@@ -1,6 +1,7 @@
 package org.channeleditor
 
 import android.graphics.Typeface
+import android.text.style.*
 import android.text.Editable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -104,14 +105,31 @@ object EntryJson {
 }
 
 object ContentMapper {
-    val TYPES = listOf("bold", "italic", "mono", "strike", "underline")
+    fun safeLink(url: String): Boolean = runCatching {
+        val uri = java.net.URI(url)
+        uri.scheme?.lowercase() in listOf("http", "https") && !uri.host.isNullOrBlank() && uri.userInfo == null
+    }.getOrDefault(false)
+
+    fun setLink(text: Editable, start: Int, end: Int, url: String) {
+        require(url.isEmpty() || safeLink(url))
+        text.getSpans(start, end, URLSpan::class.java).forEach {
+            val a = text.getSpanStart(it)
+            val b = text.getSpanEnd(it)
+            text.removeSpan(it)
+            if (a < start) text.setSpan(URLSpan(it.url), a, start, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (end < b) text.setSpan(URLSpan(it.url), end, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        if (url.isNotEmpty()) text.setSpan(URLSpan(url), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    val TYPES = listOf("subheading", "quote", "bold", "italic", "mono", "strike", "underline")
 
     fun text(block: ContentBlock): SpannableStringBuilder {
         val result = SpannableStringBuilder(block.text)
         block.styles.forEach { entity ->
-            if (entity.type !in TYPES) return@forEach
+            if (entity.type !in TYPES && !(entity.type.startsWith("url:") && safeLink(entity.type.drop(4)))) return@forEach
             if (entity.start < 0 || entity.end > result.length || entity.start >= entity.end) return@forEach
-            result.setSpan(newSpan(entity.type), entity.start, entity.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            result.setSpan(if (entity.type.startsWith("url:")) URLSpan(entity.type.drop(4)) else newSpan(entity.type), entity.start, entity.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return result
     }
@@ -126,6 +144,9 @@ object ContentMapper {
                 val end = text.getSpanEnd(span)
                 if (start >= 0 && start < end) styles += StyleEntity(type, start, end)
             }
+        }
+        text.getSpans(0, text.length, URLSpan::class.java).filter { safeLink(it.url) }.forEach {
+            styles += StyleEntity("url:" + it.url, text.getSpanStart(it), text.getSpanEnd(it))
         }
         return ContentBlock("text", value, styles)
     }
@@ -154,6 +175,8 @@ object ContentMapper {
         return covered >= end
     }
 
+    fun clearStyle(text: Editable, start: Int, end: Int, type: String) = removeStyle(text, start, end, type)
+
     private fun removeStyle(text: Editable, start: Int, end: Int, type: String) {
         spans(text, type).forEach { span ->
             val spanStart = text.getSpanStart(span)
@@ -166,6 +189,8 @@ object ContentMapper {
     }
 
     private fun spans(text: Spanned, type: String): Array<out Any> = when (type) {
+        "subheading" -> text.getSpans(0, text.length, RelativeSizeSpan::class.java)
+        "quote" -> text.getSpans(0, text.length, QuoteSpan::class.java)
         "bold" -> text.getSpans(0, text.length, StyleSpan::class.java).filter { it.style == Typeface.BOLD }.toTypedArray()
         "italic" -> text.getSpans(0, text.length, StyleSpan::class.java).filter { it.style == Typeface.ITALIC }.toTypedArray()
         "mono" -> text.getSpans(0, text.length, TypefaceSpan::class.java).filter { it.typeface == Typeface.MONOSPACE }.toTypedArray()
@@ -174,6 +199,8 @@ object ContentMapper {
     }
 
     private fun newSpan(type: String): Any = when (type) {
+        "subheading" -> RelativeSizeSpan(1.35f)
+        "quote" -> QuoteSpan(0xff087969.toInt())
         "bold" -> StyleSpan(Typeface.BOLD)
         "italic" -> StyleSpan(Typeface.ITALIC)
         "mono" -> TypefaceSpan("monospace")

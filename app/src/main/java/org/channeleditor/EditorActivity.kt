@@ -66,7 +66,33 @@ class EditorActivity : Activity() {
     private var day = LocalDate.now().toString()
     private var populated = false
     private lateinit var heading: EditText
+    private val timer = android.os.Handler(android.os.Looper.getMainLooper())
+    private val autosave = Runnable {
+        if (dirty && !isFinishing && !isDestroyed && !saving && !sharing && pendingPhotos == 0)
+            save(automatic = true)
+    }
     private var dirty = false
+        set(value) {
+            field = value
+            timer.removeCallbacks(autosave)
+            if (value) timer.postDelayed(autosave, 1000)
+        }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putLong(EXTRA_ID, entryId)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onPause() {
+        if (!isFinishing) autosave.run()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        timer.removeCallbacks(autosave)
+        super.onDestroy()
+    }
+
     private var saving = false
     private var sharing = false
     private var pendingPhotos = 0
@@ -76,7 +102,7 @@ class EditorActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_editor)
-        entryId = intent.getLongExtra(EXTRA_ID, 0)
+        entryId = savedInstanceState?.getLong(EXTRA_ID) ?: intent.getLongExtra(EXTRA_ID, 0)
         container = findViewById(R.id.editorContainer)
         draftButton = findViewById(R.id.btnSend)
         saveButton = findViewById(R.id.btnSaveEntry)
@@ -98,6 +124,10 @@ class EditorActivity : Activity() {
         saveButton.setOnClickListener { save() }
         draftButton.setOnClickListener { save(openDraft = true) }
         draftButton.setOnLongClickListener { shareEntry(); true }
+        findViewById<Button>(R.id.btnPreview).setOnClickListener { preview() }
+        findViewById<Button>(R.id.btnSubheading).setOnClickListener { formatParagraph("subheading") }
+        findViewById<Button>(R.id.btnQuote).setOnClickListener { formatParagraph("quote") }
+        findViewById<Button>(R.id.btnLink).setOnClickListener { link() }
         bindStyle(R.id.btnBold, "bold")
         bindStyle(R.id.btnItalic, "italic")
         bindStyle(R.id.btnMono, "mono")
@@ -312,6 +342,16 @@ class EditorActivity : Activity() {
             marginEnd = dp(4)
         })
         wrapper.addView(frame)
+        val moves = LinearLayout(this)
+        listOf(-1 to "↑ Выше", 1 to "↓ Ниже").forEach { (step, label) ->
+            moves.addView(Button(this).apply {
+                text = label
+                isAllCaps = false
+                isEnabled = index + step in rows.indices
+                setOnClickListener { if (rows.getOrNull(index) === row) movePhoto(index, step) }
+            }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }
+        wrapper.addView(moves)
         container.addView(wrapper)
     }
 
@@ -388,6 +428,101 @@ class EditorActivity : Activity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun preview() {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(20))
+        }
+        fun paragraph(value: CharSequence, size: Float) {
+            if (value.isBlank()) return
+            page.addView(TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(getColor(R.color.text))
+                setLineSpacing(0f, 1.18f)
+                setPadding(0, dp(8), 0, dp(8))
+            })
+        }
+        paragraph(heading.text.toString(), 25f)
+        rows.forEach { row ->
+            when (row) {
+                is Row.Text -> paragraph(SpannableStringBuilder(row.text), 17f)
+                is Row.Photo -> page.addView(ImageView(this).apply {
+                    setImageBitmap(row.bitmap)
+                    adjustViewBounds = true
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+        }
+        if (page.childCount == 0) paragraph("Добавьте текст или фото.", 17f)
+        AlertDialog.Builder(this).setTitle("Предпросмотр на телефоне")
+            .setView(ScrollView(this).apply { addView(page) })
+            .setPositiveButton("К редактированию", null).show()
+    }
+
+    private fun formatParagraph(kind: String) {
+        val row = rows.getOrNull(activeTextRow) as? Row.Text ?: return
+        val t = row.text
+        val pos = minOf(row.selectionStart, row.selectionEnd).coerceIn(0, t.length)
+        val a = t.lastIndexOf('\n', pos - 1) + 1
+        val last = (maxOf(row.selectionStart, row.selectionEnd) - 1).coerceIn(pos, t.length)
+        val b = t.indexOf('\n', last).let { if (it < 0) t.length else it }
+        if (a == b) {
+            status.text = "Поставьте курсор в нужный абзац."
+            return
+        }
+        val other = if (kind == "quote") "subheading" else "quote"
+        ContentMapper.clearStyle(t, a, b, other)
+        ContentMapper.toggleStyle(t, a, b, kind)
+        dirty = true
+    }
+
+    private fun link() {
+        val row = rows.getOrNull(activeTextRow) as? Row.Text ?: return
+        val a = minOf(row.selectionStart, row.selectionEnd)
+        val b = maxOf(row.selectionStart, row.selectionEnd)
+        if (a < 0 || a >= b || b > row.text.length) {
+            status.text = "Выделите слова, которые станут ссылкой."
+            return
+        }
+        val field = EditText(this).apply {
+            hint = "https://example.org"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setText(row.text.getSpans(a, b, android.text.style.URLSpan::class.java).firstOrNull()?.url.orEmpty())
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("Ссылка").setView(field)
+            .setNegativeButton("Отмена", null)
+            .setNeutralButton("Убрать") { _, _ -> ContentMapper.setLink(row.text, a, b, ""); dirty = true }
+            .setPositiveButton("Готово", null).show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val url = field.text.toString().trim()
+            if (!ContentMapper.safeLink(url)) field.error = "Введите полный адрес с https:// или http://"
+            else {
+                ContentMapper.setLink(row.text, a, b, url)
+                dirty = true
+                dialog.dismiss()
+            }
+        }
+    }
+
+    private fun movePhoto(index: Int, step: Int) {
+        if (pendingPhotos > 0 || index + step !in rows.indices || rows[index] !is Row.Photo) return
+        val adjacent = rows[index + step] as? Row.Text
+        if (adjacent != null && adjacent.text.isBlank()) {
+            status.text = "В этом направлении пока нет текста."
+            return
+        }
+        java.util.Collections.swap(rows, index, index + step)
+        if (rows.last() is Row.Photo) rows += Row.Text(SpannableStringBuilder())
+        activeTextRow = rows.indexOfFirst { it is Row.Text }
+        dirty = true
+        renderRows()
+        container.post {
+            val view = container.getChildAt(index + step) ?: return@post
+            view.requestRectangleOnScreen(android.graphics.Rect(0, 0, view.width, dp(80)))
         }
     }
 
@@ -556,7 +691,7 @@ class EditorActivity : Activity() {
         }
     }
 
-    private fun save(openDraft: Boolean = false) {
+    private fun save(openDraft: Boolean = false, automatic: Boolean = false) {
         if (!populated || saving || sharing) return
         if (pendingPhotos > 0) {
             Toast.makeText(this, "Дождитесь загрузки фото", Toast.LENGTH_SHORT).show()
@@ -564,6 +699,7 @@ class EditorActivity : Activity() {
         }
         val blocks = currentBlocks()
         if (blocks.isEmpty()) {
+            if (automatic) return
             Toast.makeText(this, "Напишите текст или добавьте фото", Toast.LENGTH_SHORT).show()
             return
         }
@@ -577,9 +713,16 @@ class EditorActivity : Activity() {
             saving = false
             result.onSuccess { saved ->
                 entryId = saved.id
+                intent.putExtra(EXTRA_ID, entryId)
                 dirty = day != entryDay || currentBlocks() != blocks
                 setResult(RESULT_OK)
-                if (openDraft) {
+                findViewById<Button>(R.id.btnDelete).visibility = View.VISIBLE
+                updateButtons()
+                if (dirty || pendingPhotos > 0) return@onSuccess
+                if (automatic) {
+                    findViewById<TextView>(R.id.txtTitle).text = "Статья"
+                    status.text = "Сохранено на телефоне"
+                } else if (openDraft) {
                     findViewById<TextView>(R.id.txtTitle).text = "Статья"
                     findViewById<Button>(R.id.btnDelete).visibility = View.VISIBLE
                     status.text = "Статья сохранена на телефоне."
@@ -591,8 +734,9 @@ class EditorActivity : Activity() {
                 }
             }
             result.onFailure {
-                status.text = it.message ?: "Не удалось сохранить"
                 updateButtons()
+                timer.removeCallbacks(autosave)
+                status.text = it.message ?: "Не удалось сохранить"
             }
         }
     }
@@ -646,22 +790,31 @@ class EditorActivity : Activity() {
     private fun confirmDelete() {
         AlertDialog.Builder(this)
             .setTitle("Удалить статью?")
-            .setMessage("Статья будет удалена только с этого телефона. Прежний сервер не изменится.")
+            .setMessage("Статья будет удалена с телефона. Публикации и черновики в Telegram сохранятся.")
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Удалить") { _, _ ->
+                if (saving) return@setPositiveButton
+                timer.removeCallbacks(autosave)
+                saving = true
+                updateButtons()
                 Api.deleteEntry(this, entryId) { result ->
                     result.onSuccess {
                         dirty = false
                         setResult(RESULT_OK)
                         finish()
                     }
-                    result.onFailure { status.text = it.message ?: "Не удалось удалить" }
+                    result.onFailure { saving = false; updateButtons(); status.text = it.message ?: "Не удалось удалить" }
                 }
             }
             .show()
     }
 
     private fun updateButtons() {
+        findViewById<Button>(R.id.btnDelete).isEnabled = !saving && pendingPhotos == 0
+        if (dirty && !saving && !sharing && pendingPhotos == 0 && !isFinishing) {
+            timer.removeCallbacks(autosave)
+            timer.postDelayed(autosave, 1000)
+        }
         draftButton.isEnabled = populated && !saving && !sharing && pendingPhotos == 0
         saveButton.isEnabled = populated && !saving && !sharing && pendingPhotos == 0
         attach.isEnabled = populated && !saving && !sharing && pendingPhotos == 0
@@ -669,19 +822,20 @@ class EditorActivity : Activity() {
     }
 
     override fun onBackPressed() {
-        if (!dirty && pendingPhotos == 0) {
-            super.onBackPressed()
+        if (saving || pendingPhotos > 0) {
+            status.text = "Дождитесь сохранения"
             return
         }
-        AlertDialog.Builder(this)
-            .setTitle("Выйти без сохранения?")
-            .setMessage("Изменения останутся только в этом окне.")
-            .setNegativeButton("Продолжить", null)
-            .setPositiveButton("Выйти") { _, _ ->
-                dirty = false
-                super.onBackPressed()
-            }
-            .show()
+        if (!dirty) {
+            super.onBackPressed()
+        } else if (currentBlocks().isNotEmpty()) {
+            save()
+        } else {
+            AlertDialog.Builder(this).setTitle("Выйти из пустой статьи?")
+                .setMessage("Последняя сохранённая версия останется на телефоне.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Выйти") { _, _ -> dirty = false; finish() }.show()
+        }
     }
 
     companion object {

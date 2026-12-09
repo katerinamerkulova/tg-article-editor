@@ -24,6 +24,21 @@ public class ArticleTest {
         if (b.length() != 1 || !b.getJSONObject(0).getString("@type").equals("inputPageBlockParagraph")
             || !b.getJSONObject(0).getJSONObject("text").getString("text").equals(body.getText()))
             throw new AssertionError("Статья без заголовка");
+        android.text.SpannableStringBuilder t = new android.text.SpannableStringBuilder("Раздел\nЦитата\nСайт");
+        ContentMapper m = ContentMapper.INSTANCE;
+        m.toggleStyle(t, 0, 6, "subheading");
+        m.toggleStyle(t, 7, 13, "quote");
+        m.setLink(t, 14, 18, "https://example.org");
+        ContentBlock formatted = m.fromText(t);
+        if (!formatted.equals(m.fromText(m.text(formatted)))) throw new AssertionError("Повторное открытие");
+        JSONArray c = pages(Collections.singletonList(formatted));
+        if (c.length() != 3 || c.getJSONObject(0).getInt("size") != 2
+            || !c.getJSONObject(1).getString("@type").equals("inputPageBlockBlockQuote")
+            || !c.getJSONObject(2).getJSONObject("text").getString("url").equals("https://example.org"))
+            throw new AssertionError("Формат статьи");
+        m.setLink(t, 14, 18, "");
+        if (m.fromText(t).getStyles().size() != 2 || m.safeLink("javascript:alert(1)"))
+            throw new AssertionError("Ссылки");
         System.out.println("ArticleTest OK");
     }
 }

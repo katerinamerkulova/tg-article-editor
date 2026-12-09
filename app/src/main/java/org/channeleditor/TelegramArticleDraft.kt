@@ -55,7 +55,13 @@ internal object TelegramArticle {
                 val to = minOf(range.end, end)
                 if (from < to) range.copy(start = from - start, end = to - start) else null
             }
-            pages.put(td("inputPageBlockParagraph", "text" to rich(text.substring(start, end), clipped)))
+            val value = rich(text.substring(start, end), clipped.filterNot { it.type in listOf("quote", "subheading") })
+            val paragraph = td("inputPageBlockParagraph", "text" to value)
+            pages.put(when {
+                clipped.any { it.type == "subheading" } -> td("inputPageBlockSectionHeading", "size" to 2, "text" to value)
+                clipped.any { it.type == "quote" } -> td("inputPageBlockBlockQuote", "blocks" to JSONArray().put(paragraph))
+                else -> paragraph
+            })
         }
 
         var start = 0
@@ -69,7 +75,8 @@ internal object TelegramArticle {
     private fun validStyles(text: String, ranges: List<StyleEntity>): List<StyleEntity> {
         fun isBoundary(i: Int) = i == 0 || i == text.length || !(text[i - 1].isHighSurrogate() && text[i].isLowSurrogate())
         return ranges.filter {
-            it.type in styles && it.start >= 0 && it.end <= text.length && it.start < it.end &&
+            (it.type in styles || it.type in listOf("subheading", "quote") ||
+                (it.type.startsWith("url:") && ContentMapper.safeLink(it.type.drop(4)))) && it.start >= 0 && it.end <= text.length && it.start < it.end &&
                 isBoundary(it.start) && isBoundary(it.end)
         }
     }
@@ -81,6 +88,9 @@ internal object TelegramArticle {
             var node = td("richTextPlain", "text" to text.substring(start, end))
             styles.forEach { (k, tag) ->
                 if (valid.any { it.type == k && it.start <= start && end <= it.end }) node = td(tag, "text" to node)
+            }
+            valid.firstOrNull { it.type.startsWith("url:") && it.start <= start && end <= it.end }?.let {
+                node = td("richTextUrl", "text" to node, "url" to it.type.drop(4), "is_cached" to false)
             }
             node
         }
