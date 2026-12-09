@@ -220,8 +220,8 @@ class TelegramArticleActivity : Activity() {
             check(review.accountId == expected.accountId && review.channel.title == expected.title) {
                 "Аккаунт или название канала изменились. Выберите канал заново."
             }
-            review to transmit(review)
-        }) { (review, verified) -> showResult(review, verified) }
+            review
+        }) { confirm(it) }
     }
 
     private fun authRequest(make: () -> org.json.JSONObject) {
@@ -273,7 +273,7 @@ class TelegramArticleActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Черновик в «${review.channel.title}»?")
             .setMessage("Текст и фото ($n) будут переданы Telegram как черновик. Пост не будет отправлен. " +
-                "Не редактируйте другой черновик этого канала одновременно. Если запомните канал, в следующий раз достаточно кнопки «Черновик».")
+                "Не редактируйте другой черновик этого канала одновременно. Перед каждой передачей проверяйте название канала.")
             .setView(saveChannel)
             .setPositiveButton("Сохранить черновик") { _, _ ->
                 val saveTarget = saveChannel.isChecked

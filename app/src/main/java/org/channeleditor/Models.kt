@@ -193,7 +193,7 @@ object ContentMapper {
         "quote" -> text.getSpans(0, text.length, QuoteSpan::class.java)
         "bold" -> text.getSpans(0, text.length, StyleSpan::class.java).filter { it.style == Typeface.BOLD }.toTypedArray()
         "italic" -> text.getSpans(0, text.length, StyleSpan::class.java).filter { it.style == Typeface.ITALIC }.toTypedArray()
-        "mono" -> text.getSpans(0, text.length, TypefaceSpan::class.java).filter { it.typeface == Typeface.MONOSPACE }.toTypedArray()
+        "mono" -> text.getSpans(0, text.length, TypefaceSpan::class.java).filter { it.family == "monospace" }.toTypedArray()
         "strike" -> text.getSpans(0, text.length, StrikethroughSpan::class.java)
         else -> text.getSpans(0, text.length, UnderlineSpan::class.java)
     }

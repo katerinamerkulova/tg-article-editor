@@ -30,7 +30,18 @@ object Saf {
         return Doc(uri, uri.lastPathSegment?.substringAfterLast('/') ?: "document", "", 0)
     }
 
-    fun read(c: Context, uri: Uri): ByteArray = c.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+    fun limited(input: java.io.InputStream, limit: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) return out.toByteArray()
+            require(n <= limit - out.size()) { "Файл слишком большой для импорта. Разделите его на части." }
+            out.write(buffer, 0, n)
+        }
+    }
+
+    fun read(c: Context, uri: Uri): ByteArray = c.contentResolver.openInputStream(uri)?.use { limited(it, 32 * 1024 * 1024) }
         ?: throw IllegalArgumentException("Не удалось открыть $uri")
 
     fun treeFiles(c: Context, tree: Uri): Map<String, Doc> {

@@ -46,6 +46,7 @@ object DocxImporter {
                     photos.clear()
                 }
 
+                var remaining = 32 * 1024 * 1024
                 paragraphs.forEach { paragraph ->
                     val heading = DateParser.heading(paragraph.text)
                     if (heading != null && paragraph.photos.isEmpty()) {
@@ -53,7 +54,9 @@ object DocxImporter {
                         day = heading
                         return@forEach
                     }
-                    paragraphBlocks(paragraph, zip, blocks, photos)
+                    paragraphBlocks(paragraph, zip, blocks, photos, { input ->
+                        Saf.limited(input, minOf(remaining, 12 * 1024 * 1024)).also { remaining -= it.size }
+                    })
                 }
                 flush()
                 return drafts
@@ -68,7 +71,9 @@ object DocxImporter {
             ?: throw IllegalArgumentException("В DOCX нет связей документа")
         val result = mutableMapOf<String, String>()
         val parser = parser()
-        zip.getInputStream(entry).use { parser.setInput(it, "UTF-8") }
+        val xml = zip.getInputStream(entry).use { Saf.limited(it, 8 * 1024 * 1024) }
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+        parser.setInput(xml.inputStream(), "UTF-8")
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
             if (event == XmlPullParser.START_TAG && parser.name == "Relationship") {
@@ -91,7 +96,9 @@ object DocxImporter {
             ?: throw IllegalArgumentException("Это не DOCX: отсутствует word/document.xml")
         val result = mutableListOf<Paragraph>()
         val parser = parser()
-        zip.getInputStream(entry).use { parser.setInput(it, "UTF-8") }
+        val xml = zip.getInputStream(entry).use { Saf.limited(it, 8 * 1024 * 1024) }
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+        parser.setInput(xml.inputStream(), "UTF-8")
         val text = StringBuilder()
         val styles = mutableListOf<StyleEntity>()
         val photos = mutableListOf<InlinePhoto>()
@@ -147,6 +154,7 @@ object DocxImporter {
         zip: ZipFile,
         blocks: MutableList<ContentBlock>,
         photos: MutableMap<String, ByteArray>,
+        readPhoto: (java.io.InputStream) -> ByteArray,
     ) {
         var cursor = 0
         paragraph.photos.sortedBy { it.position }.forEach { inline ->
@@ -155,7 +163,7 @@ object DocxImporter {
             val entry = zip.getEntry(inline.relationship)
             if (entry != null) {
                 val name = "${UUID.randomUUID()}.jpg"
-                zip.getInputStream(entry).use { photos[name] = it.readBytes() }
+                zip.getInputStream(entry).use { photos[name] = readPhoto(it) }
                 blocks += ContentBlock("photo", name = name, width = 1, height = 1)
             }
             cursor = position

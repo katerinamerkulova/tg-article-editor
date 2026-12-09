@@ -66,6 +66,89 @@ class EditorActivity : Activity() {
     private var day = LocalDate.now().toString()
     private var populated = false
     private lateinit var heading: EditText
+    private data class Revision(val title: String, val date: String, val parts: List<ContentBlock>)
+    private val past = ArrayDeque<Revision>()
+    private val future = ArrayDeque<Revision>()
+    private val pictures = mutableMapOf<String, Row.Photo>()
+    private val held = mutableSetOf<String>()
+    private var baseline: Revision? = null
+    private var restoring = false
+    private val checkpoint = Runnable { record() }
+
+    private fun snapshot() = Revision(heading.text.toString(), day, rows.map {
+        when (it) {
+            is Row.Text -> ContentMapper.fromText(it.text) ?: ContentBlock("text", it.text.toString())
+            is Row.Photo -> {
+                pictures[it.name] = it
+                if (held.add(it.name)) LocalDiaryStore.get(applicationContext).retain(it.name)
+                ContentBlock("photo", name = it.name, width = it.width, height = it.height)
+            }
+        }
+    })
+
+    private fun record(reset: Boolean = false) {
+        timer.removeCallbacks(checkpoint)
+        if (!populated || restoring || isDestroyed || isFinishing) return
+        val now = snapshot()
+        val previous = baseline
+        if (!reset && previous != null && previous != now) {
+            past.addLast(previous)
+            if (past.size > 40) past.removeFirst()
+            future.clear()
+        }
+        baseline = now
+        val used = (past + future + now).flatMap { it.parts }.filter { it.type == "photo" }.map { it.name }.toSet()
+        val expired = held - used
+        if (expired.isNotEmpty()) {
+            pictures.keys.removeAll(expired)
+            held.removeAll(expired)
+            Api.releasePhotos(applicationContext, expired)
+        }
+        showStats()
+    }
+
+    private fun changed(typing: Boolean = false) {
+        if (!populated || restoring) return
+        dirty = true
+        timer.removeCallbacks(checkpoint)
+        if (typing) {
+            findViewById<Button>(R.id.undo).isEnabled = true
+            findViewById<Button>(R.id.redo).isEnabled = false
+            timer.postDelayed(checkpoint, 400)
+        } else record()
+    }
+
+    private fun showStats() {
+        findViewById<Button>(R.id.undo).isEnabled = past.isNotEmpty()
+        findViewById<Button>(R.id.redo).isEnabled = future.isNotEmpty()
+        val rev = baseline ?: return
+        findViewById<TextView>(R.id.stats).text = ArticleStats.label(rev.title + "\n" + rev.parts.joinToString("\n") { it.text })
+    }
+
+    private fun rewind(back: Boolean) {
+        if (!populated || pendingPhotos > 0) return
+        record()
+        val source = if (back) past else future
+        if (source.isEmpty()) return
+        (if (back) future else past).addLast(baseline!!)
+        val rev = source.removeLast()
+        restoring = true
+        heading.setText(rev.title)
+        day = rev.date
+        updateDate()
+        rows.clear()
+        rev.parts.forEach { block ->
+            rows += if (block.type == "photo") pictures.getValue(block.name) else Row.Text(ContentMapper.text(block))
+        }
+        activeTextRow = rows.indexOfFirst { it is Row.Text }.coerceAtLeast(0)
+        renderRows()
+        restoring = false
+        baseline = rev
+        showStats()
+        dirty = true
+        status.text = if (back) "Изменение отменено" else "Изменение повторено"
+    }
+
     private val timer = android.os.Handler(android.os.Looper.getMainLooper())
     private val autosave = Runnable {
         if (dirty && !isFinishing && !isDestroyed && !saving && !sharing && pendingPhotos == 0)
@@ -90,6 +173,8 @@ class EditorActivity : Activity() {
 
     override fun onDestroy() {
         timer.removeCallbacks(autosave)
+        timer.removeCallbacks(checkpoint)
+        Api.releasePhotos(applicationContext, held.toSet())
         super.onDestroy()
     }
 
@@ -113,12 +198,14 @@ class EditorActivity : Activity() {
         findViewById<Button>(R.id.btnBack).setOnClickListener { onBackPressed() }
         findViewById<Button>(R.id.btnDelete).setOnClickListener { confirmDelete() }
         findViewById<Button>(R.id.btnDate).setOnClickListener { chooseDate() }
+        findViewById<Button>(R.id.undo).setOnClickListener { rewind(true) }
+        findViewById<Button>(R.id.redo).setOnClickListener { rewind(false) }
         heading = findViewById(R.id.articleHeading)
         heading.isEnabled = entryId == 0L
         heading.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) { if (populated) dirty = true }
+            override fun afterTextChanged(s: Editable?) { if (populated) changed(typing = true) }
         })
         attach.setOnClickListener { choosePhotos() }
         saveButton.setOnClickListener { save() }
@@ -138,6 +225,7 @@ class EditorActivity : Activity() {
             populated = true
             rows += Row.Text(SpannableStringBuilder())
             renderRows()
+            record(true)
             heading.requestFocus()
             updateButtons()
         } else {
@@ -200,6 +288,7 @@ class EditorActivity : Activity() {
         status.text = "Выделите текст и нажмите стиль. Фото встанет в позицию курсора."
         compression.text = "JPEG до 2048 px"
         renderRows()
+        record(true)
         updateButtons()
     }
 
@@ -265,7 +354,7 @@ class EditorActivity : Activity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 row.text = s ?: SpannableStringBuilder()
-                if (populated) dirty = true
+                if (populated) changed(typing = true)
             }
         })
         container.addView(edit)
@@ -418,7 +507,7 @@ class EditorActivity : Activity() {
                                 val index = rows.indexOfFirst { it === row }
                                 if (index >= 0) {
                                     rows[index] = Row.Photo(photo.file.name, photo.width, photo.height, bitmap)
-                                    dirty = true
+                                    changed()
                                     renderRows(activeTextRow.coerceAtLeast(0))
                                     compression.text = "Фото кадрировано"
                                 }
@@ -464,6 +553,7 @@ class EditorActivity : Activity() {
     }
 
     private fun formatParagraph(kind: String) {
+        record()
         val row = rows.getOrNull(activeTextRow) as? Row.Text ?: return
         val t = row.text
         val pos = minOf(row.selectionStart, row.selectionEnd).coerceIn(0, t.length)
@@ -477,10 +567,11 @@ class EditorActivity : Activity() {
         val other = if (kind == "quote") "subheading" else "quote"
         ContentMapper.clearStyle(t, a, b, other)
         ContentMapper.toggleStyle(t, a, b, kind)
-        dirty = true
+        changed()
     }
 
     private fun link() {
+        record()
         val row = rows.getOrNull(activeTextRow) as? Row.Text ?: return
         val a = minOf(row.selectionStart, row.selectionEnd)
         val b = maxOf(row.selectionStart, row.selectionEnd)
@@ -495,20 +586,21 @@ class EditorActivity : Activity() {
         }
         val dialog = AlertDialog.Builder(this).setTitle("Ссылка").setView(field)
             .setNegativeButton("Отмена", null)
-            .setNeutralButton("Убрать") { _, _ -> ContentMapper.setLink(row.text, a, b, ""); dirty = true }
+            .setNeutralButton("Убрать") { _, _ -> ContentMapper.setLink(row.text, a, b, ""); changed() }
             .setPositiveButton("Готово", null).show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val url = field.text.toString().trim()
             if (!ContentMapper.safeLink(url)) field.error = "Введите полный адрес с https:// или http://"
             else {
                 ContentMapper.setLink(row.text, a, b, url)
-                dirty = true
+                changed()
                 dialog.dismiss()
             }
         }
     }
 
     private fun movePhoto(index: Int, step: Int) {
+        record()
         if (pendingPhotos > 0 || index + step !in rows.indices || rows[index] !is Row.Photo) return
         val adjacent = rows[index + step] as? Row.Text
         if (adjacent != null && adjacent.text.isBlank()) {
@@ -518,7 +610,7 @@ class EditorActivity : Activity() {
         java.util.Collections.swap(rows, index, index + step)
         if (rows.last() is Row.Photo) rows += Row.Text(SpannableStringBuilder())
         activeTextRow = rows.indexOfFirst { it is Row.Text }
-        dirty = true
+        changed()
         renderRows()
         container.post {
             val view = container.getChildAt(index + step) ?: return@post
@@ -528,6 +620,7 @@ class EditorActivity : Activity() {
 
     private fun bindStyle(buttonId: Int, type: String) {
         findViewById<Button>(buttonId).setOnClickListener {
+            record()
             val row = rows.getOrNull(activeTextRow) as? Row.Text ?: return@setOnClickListener
             val start = minOf(row.selectionStart, row.selectionEnd)
             val end = maxOf(row.selectionStart, row.selectionEnd)
@@ -538,18 +631,19 @@ class EditorActivity : Activity() {
             ContentMapper.toggleStyle(row.text, start, end, type)
             row.view?.setSelection(start, end)
             row.view?.invalidate()
-            dirty = true
+            changed()
         }
     }
 
     private fun chooseDate() {
+        record()
         if (!populated || saving) return
         val date = LocalDate.parse(day)
         DatePickerDialog(this, { _, year, month, dayOfMonth ->
             val value = LocalDate.of(year, month + 1, dayOfMonth).toString()
             if (value != day) {
                 day = value
-                dirty = true
+                changed()
                 updateDate()
             }
         }, date.year, date.monthValue - 1, date.dayOfMonth).apply {
@@ -570,6 +664,7 @@ class EditorActivity : Activity() {
     }
 
     private fun choosePhotos() {
+        record()
         val row = rows.getOrNull(activeTextRow) as? Row.Text ?: return
         pickStart = row.selectionStart.coerceIn(0, row.text.length)
         pickEnd = row.selectionEnd.coerceIn(0, row.text.length)
@@ -650,7 +745,7 @@ class EditorActivity : Activity() {
         activeTextRow = textIndex
         pickStart = 0
         pickEnd = 0
-        dirty = true
+        changed()
         renderRows(textIndex, 0)
         findViewById<ScrollView>(R.id.editorScroll).post {
             findViewById<ScrollView>(R.id.editorScroll).fullScroll(View.FOCUS_DOWN)
@@ -658,6 +753,7 @@ class EditorActivity : Activity() {
     }
 
     private fun deletePhoto(index: Int) {
+        record()
         rows.removeAt(index)
         var focusIndex = activeTextRow
         var cursor = 0
@@ -676,7 +772,7 @@ class EditorActivity : Activity() {
             focusIndex = rows.indexOfFirst { it is Row.Text }
         }
         activeTextRow = focusIndex
-        dirty = true
+        changed()
         renderRows(focusIndex, cursor)
     }
 
@@ -697,9 +793,13 @@ class EditorActivity : Activity() {
             Toast.makeText(this, "Дождитесь загрузки фото", Toast.LENGTH_SHORT).show()
             return
         }
+        record()
         val blocks = currentBlocks()
         if (blocks.isEmpty()) {
-            if (automatic) return
+            if (automatic) {
+                status.text = "Пустая статья не сохраняется. Последняя непустая копия останется на телефоне."
+                return
+            }
             Toast.makeText(this, "Напишите текст или добавьте фото", Toast.LENGTH_SHORT).show()
             return
         }

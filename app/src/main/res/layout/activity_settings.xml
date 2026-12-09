@@ -15,42 +15,8 @@
             android:layout_marginTop="8dp" android:text="Статьи и фото хранятся на этом телефоне. Писать можно без интернета. Перед удалением приложения или сменой телефона сделайте экспорт."
             android:textColor="@color/text_muted" android:textSize="14sp" />
 
-        <Button
-            android:id="@+id/btnShowRecovery" android:layout_width="match_parent" android:layout_height="52dp"
-            android:layout_marginTop="18dp" android:background="@drawable/bg_editor"
-            android:text="Перенос старых записей с сервера" android:textAllCaps="false"
-            android:textColor="@color/primary_dark" android:textSize="16sp" />
-
-        <LinearLayout
-            android:id="@+id/legacyRecoveryPanel"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical" android:visibility="gone">
-
-            <TextView
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Необязательно. Здесь можно прочитать старые записи и сделать копию на этом телефоне. Сервер не изменится, синхронизация не включится."
-                android:textColor="@color/text_muted" android:textSize="14sp" />
-
-            <EditText
-                android:id="@+id/etUrl" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="14dp" android:hint="Прежний HTTPS-адрес"
-                android:inputType="textUri" android:minHeight="52dp" android:textColor="@color/text"
-                android:textColorHint="@color/text_muted" />
-
-            <EditText
-                android:id="@+id/etToken" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="10dp" android:hint="Прежний токен"
-                android:inputType="textPassword" android:minHeight="52dp" android:textColor="@color/text"
-                android:textColorHint="@color/text_muted" />
-
-            <Button
-                android:id="@+id/btnImportVm" android:layout_width="match_parent" android:layout_height="52dp"
-                android:layout_marginTop="12dp" android:background="@drawable/bg_editor"
-                android:text="Копировать старые записи и фото" android:textAllCaps="false"
-                android:textColor="@color/primary_dark" android:textSize="16sp" />
-        </LinearLayout>
-
+        <Button android:id="@+id/demo" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Создать копию примера статьи" android:textAllCaps="false"/>
         <TextView
             android:id="@+id/txtStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="12dp" android:gravity="center" android:textColor="@color/text_muted"
@@ -85,7 +51,7 @@
 
         <TextView
             android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="30dp"
-            android:fontFamily="sans-serif-medium" android:text="Экспорт всех записей"
+            android:fontFamily="sans-serif-medium" android:text="Экспорт статей"
             android:textColor="@color/text" android:textSize="19sp" />
 
         <Button
@@ -102,12 +68,12 @@
 
         <TextView
             android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
-            android:text="Для TXT выберите каталог. Каждая запись получит папку ГГГГ-ММ-ДД_НН с entry.txt и фото 01.jpg, 02.jpg."
+            android:text="Для TXT выберите каталог. Каждая статья получит папку ГГГГ-ММ-ДД_НН с entry.txt и фото 01.jpg, 02.jpg."
             android:textColor="@color/text_muted" android:textSize="12sp" />
 
         <TextView
             android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="30dp"
-            android:fontFamily="sans-serif-medium" android:text="Импорт и миграция"
+            android:fontFamily="sans-serif-medium" android:text="Импорт статей"
             android:textColor="@color/text" android:textSize="19sp" />
 
         <Button
@@ -130,7 +96,7 @@
 
         <TextView
             android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
-            android:text="Telegram: выберите корневую папку экспорта с result.json и файлами фото. Google Docs: скачайте как Microsoft Word .docx. Фото при импорте сжимаются. Повторный перенос пропускает существующие записи."
+            android:text="Telegram: выберите корневую папку экспорта с result.json и файлами фото. Google Docs: скачайте как Microsoft Word .docx. Фото при импорте сжимаются. Повторный перенос пропускает существующие статьи."
             android:textColor="@color/text_muted" android:textSize="12sp" />
 
     </LinearLayout>

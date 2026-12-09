@@ -7,7 +7,6 @@ import java.io.File
 import java.io.FileNotFoundException
 
 object Prefs {
-    private const val FILE = "settings"
     private val telegramTargetLock = Any()
 
     // Не переносим канал через Android Backup и не храним данные входа.
@@ -50,11 +49,4 @@ object Prefs {
         telegramTargetFile(c).delete()
     }
 
-    private fun p(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-
-    fun apiUrl(c: Context): String =
-        (p(c).getString("api_url", "") ?: "").trim().trimEnd('/')
-
-    fun apiToken(c: Context): String =
-        p(c).getString("api_token", "") ?: ""
 }

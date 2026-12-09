@@ -33,7 +33,7 @@ internal class LocalDiaryStore private constructor(c: Context) : SQLiteOpenHelpe
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        throw IllegalStateException("Нет подходящей миграции локального дневника")
+        throw IllegalStateException("Нет подходящей миграции хранилища статей")
     }
 
     private fun entry(cursor: Cursor): DiaryEntry = EntryJson.entry(JSONObject()
@@ -98,12 +98,23 @@ internal class LocalDiaryStore private constructor(c: Context) : SQLiteOpenHelpe
         }
     }
 
+    // Пока открыт редактор, удалённое фото может понадобиться для отмены.
+    private val retained = mutableMapOf<String, Int>()
+    @Synchronized fun retain(name: String) { retained[name] = (retained[name] ?: 0) + 1 }
+    @Synchronized fun release(names: Set<String>) {
+        names.forEach { name ->
+            val count = retained[name] ?: return@forEach
+            if (count == 1) retained.remove(name) else retained[name] = count - 1
+        }
+        cleanUnused(writableDatabase, names.toList())
+    }
+
     private fun cleanUnused(db: SQLiteDatabase, names: List<String>) {
         names.forEach { name ->
             val linked = db.query("entry_photos", arrayOf("name"), "name = ?", arrayOf(name), null, null, null, "1").use {
                 it.moveToFirst()
             }
-            if (!linked) PhotoStore.removeUnlinked(app, name)
+            if (!linked && name !in retained) PhotoStore.removeUnlinked(app, name)
         }
     }
 

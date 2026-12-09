@@ -6,7 +6,7 @@ import android.os.Looper
 import java.io.File
 import java.util.concurrent.Executors
 
-/** Local entry and photo operations. Only explicit legacy import can use the network. */
+/** Local entry and photo operations. */
 object Api {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -31,6 +31,11 @@ object Api {
 
     fun saveEntry(c: Context, id: Long, day: String, blocks: List<ContentBlock>, cb: (Result<DiaryEntry>) -> Unit) =
         execute(cb) { LocalDiaryStore.get(c).save(id, day, blocks) }
+
+    fun releasePhotos(c: Context, names: Set<String>) {
+        val app = c.applicationContext
+        io.execute { LocalDiaryStore.get(app).release(names) }
+    }
 
     fun deleteEntry(c: Context, id: Long, cb: (Result<Boolean>) -> Unit) =
         execute(cb) {

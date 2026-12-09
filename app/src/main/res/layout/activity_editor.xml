@@ -31,6 +31,18 @@
             android:textSize="12sp" android:visibility="gone" />
     </LinearLayout>
 
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
+        android:gravity="center_vertical" android:paddingHorizontal="12dp">
+        <Button android:id="@+id/undo" style="?android:attr/borderlessButtonStyle"
+            android:layout_width="52dp" android:layout_height="48dp" android:enabled="false"
+            android:text="↶" android:textSize="24sp" android:contentDescription="Отменить изменение"/>
+        <Button android:id="@+id/redo" style="?android:attr/borderlessButtonStyle"
+            android:layout_width="52dp" android:layout_height="48dp" android:enabled="false"
+            android:text="↷" android:textSize="24sp" android:contentDescription="Повторить изменение"/>
+        <TextView android:id="@+id/stats" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/text_muted"/>
+    </LinearLayout>
+
     <HorizontalScrollView
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:scrollbars="horizontal">

@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
-import android.widget.EditText
 import android.widget.TextView
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -16,14 +15,7 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
-        findViewById<EditText>(R.id.etUrl).setText(Prefs.apiUrl(this))
-        findViewById<EditText>(R.id.etToken).setText(Prefs.apiToken(this))
-        val recovery = findViewById<View>(R.id.legacyRecoveryPanel)
-        if (intent.getBooleanExtra(EXTRA_SHOW_RECOVERY, false)) recovery.visibility = View.VISIBLE
-        findViewById<Button>(R.id.btnShowRecovery).setOnClickListener {
-            recovery.visibility = if (recovery.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }
-        findViewById<Button>(R.id.btnImportVm).setOnClickListener { importFromOldServer() }
+        findViewById<Button>(R.id.demo).setOnClickListener { Demo.open(this, it) }
         findViewById<Button>(R.id.btnChooseTelegramChannel).setOnClickListener {
             TelegramArticleActivity.configure(this)
         }
@@ -33,7 +25,7 @@ class SettingsActivity : Activity() {
             startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 type = "application/pdf"
                 addCategory(Intent.CATEGORY_OPENABLE)
-                putExtra(Intent.EXTRA_TITLE, "diary-$stamp.pdf")
+                putExtra(Intent.EXTRA_TITLE, "articles-$stamp.pdf")
             }, REQUEST_PDF)
         }
         findViewById<Button>(R.id.btnExportTxt).setOnClickListener {
@@ -122,33 +114,12 @@ class SettingsActivity : Activity() {
     }
 
     private fun setActionButtons(enabled: Boolean) {
-        listOf(R.id.btnExportPdf, R.id.btnExportTxt, R.id.btnImportTelegram, R.id.btnImportDocx, R.id.btnImportTxt, R.id.btnImportVm)
+        listOf(R.id.btnExportPdf, R.id.btnExportTxt, R.id.btnImportTelegram, R.id.btnImportDocx, R.id.btnImportTxt)
             .forEach { findViewById<Button>(it).isEnabled = enabled }
-    }
-
-    private fun importFromOldServer() {
-        val url = findViewById<EditText>(R.id.etUrl).text.toString().trim()
-        val token = findViewById<EditText>(R.id.etToken).text.toString().trim()
-        val status = findViewById<TextView>(R.id.txtStatus)
-        if (url.isBlank() || token.isBlank()) {
-            status.text = "Для переноса нужны прежние HTTPS-адрес и токен. Для новых записей они не нужны."
-            return
-        }
-        setActionButtons(false)
-        status.text = "Читаю записи на прежнем сервере…"
-        LegacyVmImport.run(this, url, token, { message ->
-            if (!isDestroyed) status.text = message
-        }) { result ->
-            if (isDestroyed) return@run
-            setActionButtons(true)
-            result.onSuccess { status.text = it.message() }
-            result.onFailure { status.text = it.message ?: "Не удалось прочитать старые записи." }
-        }
     }
 
     companion object {
         private val channelTasks = Executors.newSingleThreadExecutor()
-        const val EXTRA_SHOW_RECOVERY = "show_legacy_recovery"
         private const val REQUEST_PDF = 61
         private const val REQUEST_TXT = 62
         private const val REQUEST_TELEGRAM = 63

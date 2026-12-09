@@ -153,6 +153,11 @@ class MainActivity : Activity() {
             isAllCaps = false
             setOnClickListener { startActivity(Intent(this@MainActivity, EditorActivity::class.java)) }
         })
+        feed.addView(Button(this).apply {
+            text = "Открыть пример статьи"
+            isAllCaps = false
+            setOnClickListener { Demo.open(this@MainActivity, this) }
+        })
     }
 
     private fun dayView(day: String): TextView = TextView(this).apply {

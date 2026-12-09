@@ -45,7 +45,7 @@ object ExportManager {
                     tree, DocumentsContract.getTreeDocumentId(tree),
                 )
                 val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
-                val rootName = "diary-export-$stamp"
+                val rootName = "articles-export-$stamp"
                 val root = createDocument(resolver, rootTree, DocumentsContract.Document.MIME_TYPE_DIR, rootName)
                 entries.groupBy { it.day }.forEach { (day, dayEntries) ->
                     dayEntries.sortedWith(compareBy<DiaryEntry> { it.createdAt }.thenBy { it.id })
