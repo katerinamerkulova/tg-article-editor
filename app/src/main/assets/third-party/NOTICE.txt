@@ -1,0 +1,3 @@
+The ARM64 Telegram article build includes Telegram TDLib (pinned revision
+d18edaa2992e9caf2968d44b5fb8bec52ebd1e66) and OpenSSL 3.5.10. Their
+original license texts are included alongside this notice.

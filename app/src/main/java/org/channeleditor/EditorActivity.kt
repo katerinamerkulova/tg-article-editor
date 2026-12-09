@@ -1,0 +1,675 @@
+package org.channeleditor
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.DatePickerDialog
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.RectF
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import android.text.Editable
+import android.text.SpannableStringBuilder
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import java.time.LocalDate
+import java.util.Calendar
+import java.util.concurrent.atomic.AtomicInteger
+
+class EditorActivity : Activity() {
+    private sealed interface Row {
+        data class Text(
+            var text: Editable,
+            var selectionStart: Int = 0,
+            var selectionEnd: Int = 0,
+            var view: SelectionEditText? = null,
+        ) : Row
+
+        data class Photo(
+            val name: String, val width: Int, val height: Int, val bitmap: Bitmap,
+            val canCrop: Boolean = true,
+        ) : Row
+    }
+
+    private class SelectionEditText(context: Context) : EditText(context) {
+        var selectionListener: ((Int, Int) -> Unit)? = null
+        override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+            super.onSelectionChanged(selStart, selEnd)
+            selectionListener?.invoke(selStart, selEnd)
+        }
+    }
+
+    private lateinit var container: LinearLayout
+    private lateinit var draftButton: Button
+    private lateinit var saveButton: Button
+    private var draftTarget: Prefs.TelegramTarget? = null
+    private lateinit var attach: Button
+    private lateinit var compression: TextView
+    private lateinit var status: TextView
+    private val rows = mutableListOf<Row>()
+    private var activeTextRow = 0
+    private var entryId = 0L
+    private var day = LocalDate.now().toString()
+    private var populated = false
+    private var dirty = false
+    private var saving = false
+    private var sharing = false
+    private var pendingPhotos = 0
+    private var pickStart = 0
+    private var pickEnd = 0
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_editor)
+        entryId = intent.getLongExtra(EXTRA_ID, 0)
+        container = findViewById(R.id.editorContainer)
+        draftButton = findViewById(R.id.btnSend)
+        saveButton = findViewById(R.id.btnSaveEntry)
+        attach = findViewById(R.id.btnAttach)
+        compression = findViewById(R.id.txtCompression)
+        status = findViewById(R.id.txtEditorStatus)
+        findViewById<TextView>(R.id.txtTitle).text = if (entryId == 0L) "Новая запись" else "Запись"
+        findViewById<Button>(R.id.btnBack).setOnClickListener { onBackPressed() }
+        findViewById<Button>(R.id.btnDelete).setOnClickListener { confirmDelete() }
+        findViewById<Button>(R.id.btnDate).setOnClickListener { chooseDate() }
+        attach.setOnClickListener { choosePhotos() }
+        saveButton.setOnClickListener { save() }
+        draftButton.setOnClickListener { save(openDraft = true) }
+        draftButton.setOnLongClickListener { shareEntry(); true }
+        bindStyle(R.id.btnBold, "bold")
+        bindStyle(R.id.btnItalic, "italic")
+        bindStyle(R.id.btnMono, "mono")
+        bindStyle(R.id.btnStrike, "strike")
+        bindStyle(R.id.btnUnderline, "underline")
+        updateDate()
+        if (entryId == 0L) {
+            populated = true
+            rows += Row.Text(SpannableStringBuilder())
+            renderRows(0, 0)
+            updateButtons()
+        } else {
+            status.text = "Загрузка записи..."
+            loadEntry()
+        }
+    }
+
+    private fun loadEntry() {
+        Api.getEntry(this, entryId) { result ->
+            result.onFailure {
+                status.text = it.message ?: "Не удалось загрузить запись"
+                compression.text = "Закройте и попробуйте ещё раз"
+            }
+            result.onSuccess { entry ->
+                day = entry.day
+                updateDate()
+                val photos = entry.blocks.filter { it.type == "photo" }
+                if (photos.isEmpty()) {
+                    populate(entry, emptyMap())
+                    return@onSuccess
+                }
+                val left = AtomicInteger(photos.size)
+                val bitmaps = mutableMapOf<String, Bitmap>()
+                var failed = false
+                photos.forEach { block ->
+                    PhotoStore.bitmap(this, block.name) { photo ->
+                        photo.onSuccess { bitmaps[block.name] = it }
+                        photo.onFailure { failed = true }
+                        if (left.decrementAndGet() == 0) {
+                            populate(entry, bitmaps)
+                            if (failed) Toast.makeText(this, "Некоторые фото недоступны на этом телефоне", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun populate(entry: DiaryEntry, bitmaps: Map<String, Bitmap>) {
+        rows.clear()
+        entry.blocks.forEach { block ->
+            if (block.type == "text") rows += Row.Text(ContentMapper.text(block))
+            else rows += Row.Photo(
+                name = block.name,
+                width = block.width,
+                height = block.height,
+                bitmap = bitmaps[block.name] ?: placeholder(),
+                canCrop = block.name in bitmaps,
+            )
+        }
+        if (rows.isEmpty() || rows.last() !is Row.Text) rows += Row.Text(SpannableStringBuilder())
+        activeTextRow = rows.indexOfLast { it is Row.Text }.coerceAtLeast(0)
+        populated = true
+        dirty = false
+        findViewById<Button>(R.id.btnDelete).visibility = View.VISIBLE
+        status.text = "Выделите текст и нажмите стиль. Фото встанет в позицию курсора."
+        compression.text = "JPEG до 2048 px"
+        renderRows()
+        updateButtons()
+    }
+
+    private fun placeholder(): Bitmap = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888).apply {
+        eraseColor(Color.LTGRAY)
+    }
+
+    private fun renderRows(focusIndex: Int = -1, cursor: Int = -1) {
+        container.removeAllViews()
+        rows.forEachIndexed { index, row ->
+            when (row) {
+                is Row.Text -> addTextRow(row, index)
+                is Row.Photo -> {
+                    addPhotoRow(row, index)
+                    val nextPhoto = rows.getOrNull(index + 1) as? Row.Photo
+                    if (nextPhoto != null) addInterPhotoTextButton(row, nextPhoto)
+                }
+            }
+        }
+        if (focusIndex >= 0) {
+            val row = rows.getOrNull(focusIndex) as? Row.Text
+            row?.view?.post {
+                row.view?.requestFocus()
+                val position = cursor.coerceIn(0, row.text.length)
+                row.view?.setSelection(position)
+            }
+        }
+    }
+
+    private fun addTextRow(row: Row.Text, index: Int) {
+        val edit = SelectionEditText(this).apply {
+            textSize = 17f
+            setTextColor(getColor(R.color.text))
+            setHintTextColor(getColor(R.color.text_muted))
+            hint = when {
+                index == 0 -> "Начните писать..."
+                rows.getOrNull(index - 1) is Row.Photo && rows.getOrNull(index + 1) is Row.Photo ->
+                    "Текст между фото"
+                else -> ""
+            }
+            gravity = Gravity.TOP or Gravity.START
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setBackgroundColor(Color.TRANSPARENT)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            minHeight = if (rows.size == 1) dp(300) else dp(64)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        edit.setText(row.text, TextView.BufferType.EDITABLE)
+        row.text = edit.text
+        row.view = edit
+        edit.selectionListener = { start, end ->
+            row.selectionStart = start
+            row.selectionEnd = end
+            activeTextRow = index
+        }
+        edit.setOnFocusChangeListener { _, focused ->
+            if (focused) activeTextRow = index
+        }
+        edit.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                row.text = s ?: SpannableStringBuilder()
+                if (populated) dirty = true
+            }
+        })
+        container.addView(edit)
+    }
+
+    private fun addInterPhotoTextButton(previous: Row.Photo, next: Row.Photo) {
+        container.addView(Button(this).apply {
+            text = "+ Текст между фото"
+            isAllCaps = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { gravity = Gravity.CENTER_HORIZONTAL }
+            setOnClickListener {
+                if (saving) return@setOnClickListener
+                if (pendingPhotos > 0) {
+                    Toast.makeText(this@EditorActivity, "Дождитесь сохранения фото", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val nextIndex = rows.indexOfFirst { it === next }
+                if (nextIndex <= 0 || rows[nextIndex - 1] !== previous) return@setOnClickListener
+                rows.add(nextIndex, Row.Text(SpannableStringBuilder()))
+                activeTextRow = nextIndex
+                renderRows(nextIndex, 0)
+                val edit = (rows[nextIndex] as Row.Text).view ?: return@setOnClickListener
+                edit.post {
+                    if (edit.isFocused) {
+                        val input = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                        input.showSoftInput(edit, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                    }
+                }
+            }
+        })
+    }
+
+    private fun addPhotoRow(row: Row.Photo, index: Int) {
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(4))
+        }
+        val availableWidth = resources.displayMetrics.widthPixels - dp(72)
+        val imageHeight = (availableWidth.toFloat() * row.height / row.width).toInt()
+            .coerceAtMost(dp(480)).coerceAtLeast(dp(80))
+        val image = ImageView(this).apply {
+            setImageBitmap(row.bitmap)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = if (row.canCrop) "Фото записи. Кадрировать" else "Фото записи"
+            if (row.canCrop) setOnClickListener { chooseCrop(row) }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, imageHeight)
+        }
+        val frame = FrameLayout(this)
+        frame.addView(image, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, imageHeight))
+        val delete = Button(this).apply {
+            text = "×"
+            contentDescription = "Удалить фото"
+            textSize = 24f
+            setPadding(0, 0, 0, 0)
+            setTextColor(Color.WHITE)
+            setBackgroundResource(R.drawable.bg_photo_delete)
+            setOnClickListener {
+                if (saving || rows.getOrNull(index) !== row) return@setOnClickListener
+                AlertDialog.Builder(this@EditorActivity)
+                    .setTitle("Удалить фото из записи?")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Удалить") { _, _ ->
+                        val currentIndex = rows.indexOfFirst { it === row }
+                        if (!saving && currentIndex >= 0) deletePhoto(currentIndex)
+                    }
+                    .show()
+            }
+        }
+        frame.addView(delete, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(4)
+            marginEnd = dp(4)
+        })
+        wrapper.addView(frame)
+        container.addView(wrapper)
+    }
+
+    private fun chooseCrop(row: Row.Photo) {
+        if (saving || pendingPhotos > 0) return
+        val preview = CropPreview(this, row.bitmap)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(this@EditorActivity).apply {
+                text = "Потяните за угол рамки или сдвиньте её. Можно выбрать квадрат."
+                setPadding(dp(20), 0, dp(20), dp(6))
+            })
+            val height = minOf(dp(360), (resources.displayMetrics.heightPixels * 0.43f).toInt())
+            addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height))
+            addView(LinearLayout(this@EditorActivity).apply {
+                gravity = Gravity.CENTER
+                addView(Button(this@EditorActivity).apply {
+                    text = "Квадрат"
+                    setOnClickListener { preview.square() }
+                })
+                addView(Button(this@EditorActivity).apply {
+                    text = "Сбросить"
+                    setOnClickListener { preview.reset() }
+                })
+            })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Кадрировать фото")
+            .setView(ScrollView(this).apply { addView(panel) })
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Применить") { _, _ ->
+                val crop = preview.crop()
+                if (crop != RectF(0f, 0f, 1f, 1f)) cropPhoto(row, crop)
+            }
+            .show()
+    }
+
+    private fun cropPhoto(row: Row.Photo, crop: RectF) {
+        if (saving || pendingPhotos > 0 || rows.none { it === row }) return
+        pendingPhotos++
+        updateButtons()
+        compression.text = "Кадрирование фото…"
+        PhotoCompressor.cropAsync(this, row.name, crop) { compressed ->
+            if (isDestroyed) return@cropAsync
+            compressed.onFailure {
+                pendingPhotos--
+                compression.text = it.message ?: "Не удалось кадрировать фото"
+                updateButtons()
+            }
+            compressed.onSuccess { photo ->
+                PhotoStore.decodeLocal(photo.file) { preview ->
+                    if (isDestroyed) return@decodeLocal
+                    preview.onFailure {
+                        pendingPhotos--
+                        compression.text = it.message ?: "Не удалось подготовить фото"
+                        updateButtons()
+                    }
+                    preview.onSuccess { bitmap ->
+                        Api.uploadPhoto(this, photo.file) { uploaded ->
+                            if (isDestroyed) return@uploadPhoto
+                            pendingPhotos--
+                            uploaded.onFailure { compression.text = it.message ?: "Не удалось сохранить фото на телефоне" }
+                            uploaded.onSuccess {
+                                val index = rows.indexOfFirst { it === row }
+                                if (index >= 0) {
+                                    rows[index] = Row.Photo(photo.file.name, photo.width, photo.height, bitmap)
+                                    dirty = true
+                                    renderRows(activeTextRow.coerceAtLeast(0))
+                                    compression.text = "Фото кадрировано"
+                                }
+                            }
+                            updateButtons()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun bindStyle(buttonId: Int, type: String) {
+        findViewById<Button>(buttonId).setOnClickListener {
+            val row = rows.getOrNull(activeTextRow) as? Row.Text ?: return@setOnClickListener
+            val start = minOf(row.selectionStart, row.selectionEnd)
+            val end = maxOf(row.selectionStart, row.selectionEnd)
+            if (start < 0 || end > row.text.length || start == end) {
+                Toast.makeText(this, "Сначала выделите текст", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            ContentMapper.toggleStyle(row.text, start, end, type)
+            row.view?.setSelection(start, end)
+            row.view?.invalidate()
+            dirty = true
+        }
+    }
+
+    private fun chooseDate() {
+        if (!populated || saving) return
+        val date = LocalDate.parse(day)
+        DatePickerDialog(this, { _, year, month, dayOfMonth ->
+            val value = LocalDate.of(year, month + 1, dayOfMonth).toString()
+            if (value != day) {
+                day = value
+                dirty = true
+                updateDate()
+            }
+        }, date.year, date.monthValue - 1, date.dayOfMonth).apply {
+            datePicker.firstDayOfWeek = Calendar.MONDAY
+        }.show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        draftTarget = runCatching { Prefs.telegramTarget(this) }.getOrNull()
+        draftButton.contentDescription = draftTarget?.let { "Черновик Telegram в «${it.title}»" }
+            ?: "Создать черновик статьи в Telegram"
+        draftButton.tooltipText = "Долгое нажатие: обычная отправка"
+    }
+
+    private fun updateDate() {
+        findViewById<Button>(R.id.btnDate).text = dayShort(day)
+    }
+
+    private fun choosePhotos() {
+        val row = rows.getOrNull(activeTextRow) as? Row.Text ?: return
+        pickStart = row.selectionStart.coerceIn(0, row.text.length)
+        pickEnd = row.selectionEnd.coerceIn(0, row.text.length)
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                type = "image/*"
+                putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit())
+            }
+        } else {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                type = "image/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+        }
+        startActivityForResult(intent, REQUEST_PHOTOS)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_PHOTOS || resultCode != RESULT_OK || data == null) return
+        val uris = mutableListOf<android.net.Uri>()
+        data.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) uris += clip.getItemAt(i).uri
+        } ?: data.data?.let { uris += it }
+        if (uris.isEmpty()) return
+        pendingPhotos += uris.size
+        updateButtons()
+        uris.forEach { uri -> compressAndUpload(uri) }
+    }
+
+    private fun compressAndUpload(uri: android.net.Uri) {
+        compression.text = "Подготовка фото: $pendingPhotos"
+        PhotoCompressor.compressAsync(this, uri) { compressed ->
+            compressed.onFailure {
+                pendingPhotos--
+                compression.text = it.message ?: "Не удалось сжать фото"
+                updateButtons()
+            }
+            compressed.onSuccess { photo ->
+                compression.text = "Фото ${photo.file.length() / 1024} КБ. Сохранение…"
+                Api.uploadPhoto(this, photo.file) { uploaded ->
+                    pendingPhotos--
+                    uploaded.onSuccess {
+                        insertPhoto(photo)
+                        compression.text = "Фото ${photo.file.length() / 1024} КБ добавлено"
+                    }
+                    uploaded.onFailure {
+                        compression.text = it.message ?: "Не удалось сохранить фото на телефоне"
+                        Toast.makeText(this, compression.text, Toast.LENGTH_LONG).show()
+                    }
+                    updateButtons()
+                }
+            }
+        }
+    }
+
+    private fun insertPhoto(photo: PhotoCompressor.CompressedPhoto) {
+        val bitmap = BitmapFactory.decodeFile(photo.file.absolutePath) ?: return
+        val rowIndex = activeTextRow.coerceIn(0, rows.lastIndex)
+        val row = rows[rowIndex] as? Row.Text ?: return
+        val start = minOf(pickStart, pickEnd).coerceIn(0, row.text.length)
+        val end = maxOf(pickStart, pickEnd).coerceIn(0, row.text.length)
+        val before = SpannableStringBuilder(row.text.subSequence(0, start))
+        val after = SpannableStringBuilder(row.text.subSequence(end, row.text.length))
+        val photoRow = Row.Photo(photo.file.name, photo.width, photo.height, bitmap)
+        val textIndex: Int
+        if (before.isEmpty()) {
+            row.text = after
+            rows.add(rowIndex, photoRow)
+            textIndex = rowIndex + 1
+        } else {
+            row.text = before
+            rows.add(rowIndex + 1, photoRow)
+            rows.add(rowIndex + 2, Row.Text(after))
+            textIndex = rowIndex + 2
+        }
+        activeTextRow = textIndex
+        pickStart = 0
+        pickEnd = 0
+        dirty = true
+        renderRows(textIndex, 0)
+        findViewById<ScrollView>(R.id.editorScroll).post {
+            findViewById<ScrollView>(R.id.editorScroll).fullScroll(View.FOCUS_DOWN)
+        }
+    }
+
+    private fun deletePhoto(index: Int) {
+        rows.removeAt(index)
+        var focusIndex = activeTextRow
+        var cursor = 0
+        if (index > 0 && index < rows.size) {
+            val before = rows.getOrNull(index - 1) as? Row.Text
+            val after = rows.getOrNull(index) as? Row.Text
+            if (before != null && after != null) {
+                cursor = before.text.length
+                before.text.append(after.text)
+                rows.removeAt(index)
+                focusIndex = index - 1
+            }
+        }
+        if (rows.none { it is Row.Text }) rows += Row.Text(SpannableStringBuilder())
+        if (focusIndex !in rows.indices || rows[focusIndex] !is Row.Text) {
+            focusIndex = rows.indexOfFirst { it is Row.Text }
+        }
+        activeTextRow = focusIndex
+        dirty = true
+        renderRows(focusIndex, cursor)
+    }
+
+    private fun currentBlocks(): List<ContentBlock> = rows.mapNotNull { row ->
+        when (row) {
+            is Row.Text -> ContentMapper.fromText(row.text)
+            is Row.Photo -> ContentBlock("photo", name = row.name, width = row.width, height = row.height)
+        }
+    }
+
+    private fun save(openDraft: Boolean = false) {
+        if (!populated || saving || sharing) return
+        if (pendingPhotos > 0) {
+            Toast.makeText(this, "Дождитесь загрузки фото", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val blocks = currentBlocks()
+        if (blocks.isEmpty()) {
+            Toast.makeText(this, "Напишите текст или добавьте фото", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val entryDay = day
+        val target = draftTarget.takeIf { openDraft }
+        saving = true
+        updateButtons()
+        status.text = "Сохранение на телефоне…"
+        Api.saveEntry(this, entryId, entryDay, blocks) { result ->
+            if (isDestroyed || isFinishing) return@saveEntry
+            saving = false
+            result.onSuccess { saved ->
+                entryId = saved.id
+                dirty = day != entryDay || currentBlocks() != blocks
+                setResult(RESULT_OK)
+                if (openDraft) {
+                    findViewById<TextView>(R.id.txtTitle).text = "Запись"
+                    findViewById<Button>(R.id.btnDelete).visibility = View.VISIBLE
+                    status.text = "Запись сохранена на телефоне."
+                    updateButtons()
+                    TelegramArticleActivity.show(this, entryDay, blocks, target)
+                } else {
+                    Toast.makeText(this, "Запись сохранена", Toast.LENGTH_SHORT).show()
+                    finish()
+                }
+            }
+            result.onFailure {
+                status.text = it.message ?: "Не удалось сохранить"
+                updateButtons()
+            }
+        }
+    }
+
+    private fun shareEntry() {
+        if (!populated || saving || sharing || pendingPhotos > 0) return
+        val blocks = currentBlocks()
+        val text = EntryShare.text(blocks)
+        val photos = blocks.filter { it.type == "photo" }.map { it.name }
+        if (text.isBlank() && photos.isEmpty()) {
+            Toast.makeText(this, "Напишите текст или добавьте фото", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (text.isNotBlank() && photos.isNotEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Что отправить?")
+                .setMessage("В меню выберите Telegram, затем канал. Публикацию подтвердите в Telegram.")
+                .setPositiveButton("Текст и фото") { _, _ -> shareDraft(text, photos) }
+                .setNeutralButton("Только текст") { _, _ -> shareDraft(text, emptyList()) }
+                .setNegativeButton("Отмена", null)
+                .show()
+        } else {
+            shareDraft(text, photos)
+        }
+    }
+
+    private fun shareDraft(text: String, photos: List<String>) {
+        sharing = true
+        updateButtons()
+        status.text = "Подготовка записи…"
+        EntryShare.prepare(this, text, photos) { result ->
+            if (isDestroyed || isFinishing) return@prepare
+            sharing = false
+            updateButtons()
+            result.onSuccess { payload ->
+                try {
+                    startActivity(Intent.createChooser(payload, null))
+                    status.text = "Канал и автора выберите в Telegram. Редактор сам ничего не отправляет."
+                } catch (_: android.content.ActivityNotFoundException) {
+                    status.text = "Нет приложения для отправки. Установите Telegram и попробуйте ещё раз."
+                }
+            }
+            result.onFailure {
+                status.text = if (text.isNotBlank() && photos.isNotEmpty())
+                    "Не удалось подготовить фото. Попробуйте ещё раз или выберите «Только текст»."
+                else "Не удалось подготовить запись. Проверьте подключение и попробуйте ещё раз."
+            }
+        }
+    }
+
+    private fun confirmDelete() {
+        AlertDialog.Builder(this)
+            .setTitle("Удалить запись?")
+            .setMessage("Запись будет удалена только с этого телефона. Прежний сервер не изменится.")
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Удалить") { _, _ ->
+                Api.deleteEntry(this, entryId) { result ->
+                    result.onSuccess {
+                        dirty = false
+                        setResult(RESULT_OK)
+                        finish()
+                    }
+                    result.onFailure { status.text = it.message ?: "Не удалось удалить" }
+                }
+            }
+            .show()
+    }
+
+    private fun updateButtons() {
+        draftButton.isEnabled = populated && !saving && !sharing && pendingPhotos == 0
+        saveButton.isEnabled = populated && !saving && !sharing && pendingPhotos == 0
+        attach.isEnabled = populated && !saving && !sharing && pendingPhotos == 0
+        findViewById<Button>(R.id.btnDate).isEnabled = populated && !saving
+    }
+
+    override fun onBackPressed() {
+        if (!dirty && pendingPhotos == 0) {
+            super.onBackPressed()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Выйти без сохранения?")
+            .setMessage("Изменения останутся только в этом окне.")
+            .setNegativeButton("Продолжить", null)
+            .setPositiveButton("Выйти") { _, _ ->
+                dirty = false
+                super.onBackPressed()
+            }
+            .show()
+    }
+
+    companion object {
+        const val EXTRA_ID = "entry_id"
+        private const val REQUEST_PHOTOS = 41
+    }
+}

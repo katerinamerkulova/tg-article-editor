@@ -1,0 +1,44 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+// Optional output of Telegram's pinned official Android TDLib JSONJava build.
+def officialTdlib = providers.gradleProperty("officialTdlibDir").orNull
+if (officialTdlib != null) {
+    def root = file(officialTdlib)
+    if (!new File(root, "java/org/drinkless/tdlib/JsonClient.java").isFile() ||
+            fileTree(new File(root, "libs")).matching { include "**/libtdjsonjava.so" }.isEmpty()) {
+        throw new GradleException("officialTdlibDir must point to official TDLib JSONJava output (java/ and libs/)")
+    }
+}
+
+android {
+    namespace 'org.channeleditor'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "org.channeleditor"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "0.1.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+    if (officialTdlib != null) {
+        sourceSets.main.java.srcDir new File(officialTdlib, "java")
+        sourceSets.main.jniLibs.srcDir new File(officialTdlib, "libs")
+    }
+}

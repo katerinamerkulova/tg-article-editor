@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium" android:text="Мои тексты"
+            android:textColor="@color/text" android:textSize="23sp" />
+
+        <TextView
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:text="Записи и фото хранятся на этом телефоне. Интернет и токен для новых записей не нужны. Перед удалением приложения или сменой телефона сделайте экспорт."
+            android:textColor="@color/text_muted" android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btnShowRecovery" android:layout_width="match_parent" android:layout_height="52dp"
+            android:layout_marginTop="18dp" android:background="@drawable/bg_editor"
+            android:text="Перенос старых записей с сервера" android:textAllCaps="false"
+            android:textColor="@color/primary_dark" android:textSize="16sp" />
+
+        <LinearLayout
+            android:id="@+id/legacyRecoveryPanel"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Необязательно. Здесь можно прочитать старые записи и сделать копию на этом телефоне. Сервер не изменится, синхронизация не включится."
+                android:textColor="@color/text_muted" android:textSize="14sp" />
+
+            <EditText
+                android:id="@+id/etUrl" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="14dp" android:hint="Прежний HTTPS-адрес"
+                android:inputType="textUri" android:minHeight="52dp" android:textColor="@color/text"
+                android:textColorHint="@color/text_muted" />
+
+            <EditText
+                android:id="@+id/etToken" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" android:hint="Прежний токен"
+                android:inputType="textPassword" android:minHeight="52dp" android:textColor="@color/text"
+                android:textColorHint="@color/text_muted" />
+
+            <Button
+                android:id="@+id/btnImportVm" android:layout_width="match_parent" android:layout_height="52dp"
+                android:layout_marginTop="12dp" android:background="@drawable/bg_editor"
+                android:text="Копировать старые записи и фото" android:textAllCaps="false"
+                android:textColor="@color/primary_dark" android:textSize="16sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/txtStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:gravity="center" android:textColor="@color/text_muted"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="30dp"
+            android:fontFamily="sans-serif-medium" android:text="Черновик статьи в Telegram"
+            android:textColor="@color/text" android:textSize="19sp" />
+
+        <TextView
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+            android:text="Выберите любой канал для черновиков. Редактор не публикует посты."
+            android:textColor="@color/text_muted" android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/txtTelegramChannel" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:accessibilityLiveRegion="polite"
+            android:textColor="@color/text" android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btnChooseTelegramChannel" android:layout_width="match_parent" android:layout_height="52dp"
+            android:layout_marginTop="8dp" android:background="@drawable/bg_editor"
+            android:text="Выбрать любой канал" android:textAllCaps="false"
+            android:textColor="@color/primary_dark" android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/btnForgetTelegramChannel" android:layout_width="match_parent" android:layout_height="52dp"
+            android:layout_marginTop="8dp" android:background="@drawable/bg_editor"
+            android:text="Забыть выбранный канал" android:textAllCaps="false" android:visibility="gone"
+            android:textColor="@color/primary_dark" android:textSize="16sp" />
+
+        <TextView
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="30dp"
+            android:fontFamily="sans-serif-medium" android:text="Экспорт всех записей"
+            android:textColor="@color/text" android:textSize="19sp" />
+
+        <Button
+            android:id="@+id/btnExportPdf" android:layout_width="match_parent" android:layout_height="52dp"
+            android:layout_marginTop="10dp" android:background="@drawable/bg_editor"
+            android:text="PDF с текстом и фото" android:textAllCaps="false"
+            android:textColor="@color/primary_dark" android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/btnExportTxt" android:layout_width="match_parent" android:layout_height="52dp"
+            android:layout_marginTop="8dp" android:background="@drawable/bg_editor"
+            android:text="TXT + папки с фото" android:textAllCaps="false"
+            android:textColor="@color/primary_dark" android:textSize="16sp" />
+
+        <TextView
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+            android:text="Для TXT выберите каталог. Каждая запись получит папку ГГГГ-ММ-ДД_НН с entry.txt и фото 01.jpg, 02.jpg."
+            android:textColor="@color/text_muted" android:textSize="12sp" />
+
+        <TextView
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="30dp"
+            android:fontFamily="sans-serif-medium" android:text="Импорт и миграция"
+            android:textColor="@color/text" android:textSize="19sp" />
+
+        <Button
+            android:id="@+id/btnImportTelegram" android:layout_width="match_parent" android:layout_height="52dp"
+            android:layout_marginTop="10dp" android:background="@drawable/bg_editor"
+            android:text="Папка Telegram Desktop (result.json)" android:textAllCaps="false"
+            android:textColor="@color/primary_dark" android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/btnImportDocx" android:layout_width="match_parent" android:layout_height="52dp"
+            android:layout_marginTop="8dp" android:background="@drawable/bg_editor"
+            android:text="Google Docs (.docx, можно несколько)" android:textAllCaps="false"
+            android:textColor="@color/primary_dark" android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/btnImportTxt" android:layout_width="match_parent" android:layout_height="52dp"
+            android:layout_marginTop="8dp" android:background="@drawable/bg_editor"
+            android:text="Архивные TXT (можно несколько)" android:textAllCaps="false"
+            android:textColor="@color/primary_dark" android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+            android:text="Telegram: выберите корневую папку экспорта с result.json и файлами фото. Google Docs: скачайте как Microsoft Word .docx. Фото при импорте сжимаются. Повторный перенос пропускает существующие записи."
+            android:textColor="@color/text_muted" android:textSize="12sp" />
+
+    </LinearLayout>
+</ScrollView>

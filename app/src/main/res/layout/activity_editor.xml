@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="58dp"
+        android:gravity="center_vertical" android:orientation="horizontal"
+        android:paddingHorizontal="8dp">
+
+        <Button
+            android:id="@+id/btnBack" android:layout_width="52dp" android:layout_height="48dp"
+            android:background="@android:color/transparent" android:minWidth="0dp"
+            android:text="‹" android:textAllCaps="false" android:textColor="@color/primary_dark"
+            android:textSize="36sp" />
+
+        <TextView
+            android:id="@+id/txtTitle" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:fontFamily="sans-serif-medium" android:text="Новая запись"
+            android:textColor="@color/text" android:textSize="19sp" />
+
+        <Button
+            android:id="@+id/btnDate" android:layout_width="wrap_content" android:layout_height="44dp"
+            android:layout_marginEnd="8dp" android:background="@android:color/transparent" android:minWidth="0dp"
+            android:textAllCaps="false" android:textColor="@color/primary_dark" android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnDelete" android:layout_width="wrap_content" android:layout_height="44dp"
+            android:background="@android:color/transparent" android:minWidth="0dp"
+            android:text="Удалить" android:textAllCaps="false" android:textColor="@color/danger"
+            android:textSize="12sp" android:visibility="gone" />
+    </LinearLayout>
+
+    <HorizontalScrollView
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:scrollbars="none">
+        <LinearLayout
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal"
+            android:paddingHorizontal="12dp">
+            <Button android:id="@+id/btnBold" style="?android:attr/borderlessButtonStyle"
+                android:layout_width="52dp" android:layout_height="44dp" android:minWidth="0dp"
+                android:text="B" android:textAllCaps="false" android:textColor="@color/primary_dark"
+                android:textSize="18sp" android:textStyle="bold" />
+            <Button android:id="@+id/btnItalic" style="?android:attr/borderlessButtonStyle"
+                android:layout_width="52dp" android:layout_height="44dp" android:minWidth="0dp"
+                android:text="I" android:textAllCaps="false" android:textColor="@color/primary_dark"
+                android:textSize="18sp" android:textStyle="italic" />
+            <Button android:id="@+id/btnMono" style="?android:attr/borderlessButtonStyle"
+                android:layout_width="60dp" android:layout_height="44dp" android:minWidth="0dp"
+                android:text="&lt;/&gt;" android:textAllCaps="false" android:textColor="@color/primary_dark"
+                android:textSize="15sp" />
+            <Button android:id="@+id/btnStrike" style="?android:attr/borderlessButtonStyle"
+                android:layout_width="52dp" android:layout_height="44dp" android:minWidth="0dp"
+                android:text="S" android:textAllCaps="false" android:textColor="@color/primary_dark"
+                android:textSize="18sp" />
+            <Button android:id="@+id/btnUnderline" style="?android:attr/borderlessButtonStyle"
+                android:layout_width="52dp" android:layout_height="44dp" android:minWidth="0dp"
+                android:text="U" android:textAllCaps="false" android:textColor="@color/primary_dark"
+                android:textSize="18sp" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <ScrollView
+        android:id="@+id/editorScroll" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:fillViewport="true">
+        <LinearLayout
+            android:id="@+id/editorContainer" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_margin="12dp" android:background="@drawable/bg_editor"
+            android:orientation="vertical" android:paddingVertical="8dp" />
+    </ScrollView>
+
+    <TextView
+        android:id="@+id/txtEditorStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center" android:paddingHorizontal="16dp" android:paddingVertical="4dp"
+        android:text="Выделите текст и нажмите стиль. Фото встанет в позицию курсора."
+        android:textColor="@color/text_muted" android:textSize="12sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal"
+        android:paddingHorizontal="14dp" android:paddingTop="6dp" android:paddingBottom="12dp">
+
+        <Button
+            android:id="@+id/btnAttach" android:layout_width="54dp" android:layout_height="54dp"
+            android:background="@drawable/bg_editor" android:contentDescription="Добавить фото"
+            android:minWidth="0dp" android:text="📎" android:textAllCaps="false" android:textSize="25sp" />
+
+        <Button
+            android:id="@+id/btnSaveEntry" android:layout_width="wrap_content" android:layout_height="54dp"
+            android:layout_marginStart="8dp" android:background="@drawable/bg_editor"
+            android:contentDescription="Сохранить только на телефоне"
+            android:minWidth="0dp" android:paddingHorizontal="10dp" android:text="Сохранить" android:textAllCaps="false"
+            android:textColor="@color/primary_dark" android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/txtCompression" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:gravity="center" android:text="JPEG до 2048 px"
+            android:textColor="@color/text_muted" android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnSend" android:layout_width="wrap_content" android:layout_height="54dp"
+            android:background="@drawable/bg_send" android:contentDescription="Создать черновик статьи в Telegram"
+            android:minWidth="0dp" android:paddingHorizontal="14dp" android:text="Черновик" android:textAllCaps="false"
+            android:textColor="#FFFFFF" android:textSize="15sp" />
+    </LinearLayout>
+</LinearLayout>
