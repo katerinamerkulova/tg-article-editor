@@ -75,7 +75,7 @@ class TelegramArticleActivity : Activity() {
 
     private fun showStart() {
         status.text = if (configureOnly) "Подключите Telegram, чтобы выбрать канал для будущих черновиков. Текст и фото не передаются."
-        else "Черновик статьи в Telegram\n\nНужен ваш личный аккаунт с Telegram Premium и право публикации в выбранном канале. При подключении данные дневника не передаются."
+        else "Черновик статьи в Telegram\n\nНужен ваш личный аккаунт с Telegram Premium и право публикации в выбранном канале. При входе статья остаётся на телефоне."
         action("Подключить мой аккаунт") { startConnection() }
     }
 
@@ -85,7 +85,9 @@ class TelegramArticleActivity : Activity() {
         val active = TelegramTdSession.open(applicationContext).also { session = it }
         val state = active.request(td("getAuthorizationState"))
         if (state.optString("@type") != "authorizationStateWaitTdlibParameters") return state
-        val setup = TelegramPrivateSession.readSetup(applicationContext) ?: return state
+        val setup = TelegramPrivateSession.readSetup(applicationContext)
+            ?: TelegramPrivateSession.validSetupOrNull(BuildConfig.TG_ID, BuildConfig.TG_HASH)
+            ?: return state
         return applyParameters(active, setup)
     }
 
@@ -137,11 +139,16 @@ class TelegramArticleActivity : Activity() {
         if (type != "authorizationStateReady") shortcut = null
         when (type) {
             "authorizationStateWaitTdlibParameters" -> {
-                status.text = "Введите API ID и API hash своего приложения с my.telegram.org. Не отправляйте их никому в чат."
+                status.text = "В этой тестовой версии нужно один раз получить два ключа. Откройте сайт Telegram, выберите API development tools и перенесите сюда App api_id и App api_hash."
+                action("Открыть сайт Telegram") {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://my.telegram.org/apps"))) }
+                    catch (_: android.content.ActivityNotFoundException) { status.text = "Откройте my.telegram.org/apps в браузере." }
+                }
                 val id = input("API ID", InputType.TYPE_CLASS_NUMBER)
                 val hash = input("API hash", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
                 val remember = CheckBox(this).apply {
-                    text = "Запомнить API-реквизиты на этом телефоне"
+                    text = "Запомнить ключи на этом телефоне"
+                    isChecked = true
                     isSaveEnabled = false
                     controls += this
                     panel.addView(this)
@@ -159,7 +166,7 @@ class TelegramArticleActivity : Activity() {
             }
             "authorizationStateWaitPhoneNumber" -> {
                 status.text = "Введите номер своего Telegram. Код входа будет запрошен только после нажатия кнопки."
-                val number = input("Номер телефона", InputType.TYPE_CLASS_PHONE)
+                val number = input("Номер с кодом страны", InputType.TYPE_CLASS_PHONE)
                 action("Запросить код") { authRequest { td("setAuthenticationPhoneNumber", "phone_number" to number.text.toString().trim()) } }
             }
             "authorizationStateWaitCode" -> {
@@ -234,10 +241,10 @@ class TelegramArticleActivity : Activity() {
         action("Показать доступные каналы") { listChannels() }
         task({ TelegramArticleDraft(connected()).channels() }) { channels ->
             if (channels.isEmpty()) {
-                status.text = "Не нашёл любой канал, в котором этот аккаунт может публиковать. Проверьте права в Telegram.$info"
+                status.text = "Не нашёл канал, в котором этот аккаунт может публиковать. Проверьте права в Telegram.$info"
                 return@task
             }
-            status.text = "Выберите любой канал.$info"
+            status.text = "Выберите канал.$info"
             AlertDialog.Builder(this).setTitle("Канал для черновика")
                 .setItems(channels.map { if (it.hasDraft && !configureOnly) "${it.title} (уже есть черновик)" else it.title }.toTypedArray()) { _, index ->
                     val channel = channels[index]

@@ -13,12 +13,24 @@ if (officialTdlib != null) {
     }
 }
 
+// Only use credentials registered for this application. APK contents are extractable.
+def tgId = providers.environmentVariable("EDITOR_TG_ID").orElse("").get()
+def tgHash = providers.environmentVariable("EDITOR_TG_HASH").orElse("").get()
+if (tgId || tgHash) {
+    if (!tgId.isInteger() || tgId.toInteger() <= 0 || !(tgHash ==~ /[a-fA-F0-9]{32}/) || !officialTdlib) {
+        throw new GradleException("Check editor Telegram credentials and TDLib directory")
+    }
+}
+
 android {
+    buildFeatures { buildConfig true }
     namespace 'org.channeleditor'
     compileSdk 34
 
     defaultConfig {
         applicationId "org.channeleditor"
+        buildConfigField 'int', 'TG_ID', tgId ? tgId.toInteger().toString() : '0'
+        buildConfigField 'String', 'TG_HASH', '"' + tgHash + '"'
         minSdk 26
         targetSdk 34
         versionCode 1
