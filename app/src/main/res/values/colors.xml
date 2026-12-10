@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#F6F7F2</color>
+    <color name="bg">#EEF5FB</color>
     <color name="card">#FFFFFF</color>
-    <color name="primary">#087969</color>
-    <color name="primary_dark">#075E54</color>
-    <color name="text">#172D2B</color>
-    <color name="text_muted">#536963</color>
-    <color name="separator">#E4E9ED</color>
+    <color name="primary">#1479B7</color>
+    <color name="primary_dark">#09679F</color>
+    <color name="text">#172B3D</color>
+    <color name="text_muted">#50677B</color>
+    <color name="separator">#D5E6F3</color>
     <color name="danger">#B63339</color>
 </resources>

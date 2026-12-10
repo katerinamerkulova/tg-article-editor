@@ -10,7 +10,7 @@
 
 ## Где скачать
 
-[Скачать APK 0.4.0](https://github.com/katerinamerkulova/tg-article-editor/releases/download/v0.4.0/editor-0.4.0-arm64.apk) · [Сайт и скриншоты](https://katerinamerkulova.github.io/tg-article-editor/) · [Контрольная сумма](https://github.com/katerinamerkulova/tg-article-editor/releases/tag/v0.4.0)
+[Скачать APK 0.4.1](https://github.com/katerinamerkulova/tg-article-editor/releases/download/v0.4.1/editor-0.4.1-arm64.apk) · [Сайт и скриншоты](https://katerinamerkulova.github.io/tg-article-editor/) · [Контрольная сумма](https://github.com/katerinamerkulova/tg-article-editor/releases/tag/v0.4.1)
 
 Открытая бета для Android 8 и новее, ARM64. Скачай файл на телефон и открой его. Если понадобится, разреши установку из браузера на время установки.
 

@@ -200,7 +200,7 @@ object ContentMapper {
 
     private fun newSpan(type: String): Any = when (type) {
         "subheading" -> RelativeSizeSpan(1.35f)
-        "quote" -> QuoteSpan(0xff087969.toInt())
+        "quote" -> QuoteSpan(0xff229ED9.toInt())
         "bold" -> StyleSpan(Typeface.BOLD)
         "italic" -> StyleSpan(Typeface.ITALIC)
         "mono" -> TypefaceSpan("monospace")
