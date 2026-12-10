@@ -15,6 +15,7 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
+        findViewById<Button>(R.id.btnBot).setOnClickListener { startActivity(Intent(this, BotActivity::class.java)) }
         findViewById<Button>(R.id.demo).setOnClickListener { Demo.open(this, it) }
         findViewById<Button>(R.id.btnChooseTelegramChannel).setOnClickListener {
             TelegramArticleActivity.configure(this)

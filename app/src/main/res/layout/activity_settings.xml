@@ -15,6 +15,8 @@
             android:layout_marginTop="8dp" android:text="Статьи и фото хранятся на этом телефоне. Писать можно без интернета. Перед удалением приложения или сменой телефона сделайте экспорт."
             android:textColor="@color/text_muted" android:textSize="14sp" />
 
+        <Button android:id="@+id/btnBot" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Личный чат с ботом" android:textAllCaps="false"/>
         <Button android:id="@+id/demo" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="Создать копию примера статьи" android:textAllCaps="false"/>
         <TextView

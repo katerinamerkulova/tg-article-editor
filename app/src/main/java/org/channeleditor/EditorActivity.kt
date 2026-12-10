@@ -209,6 +209,7 @@ class EditorActivity : Activity() {
         })
         attach.setOnClickListener { choosePhotos() }
         saveButton.setOnClickListener { save() }
+        findViewById<Button>(R.id.btnBot).setOnClickListener { save(openBot = true) }
         draftButton.setOnClickListener { save(openDraft = true) }
         draftButton.setOnLongClickListener { shareEntry(); true }
         findViewById<Button>(R.id.btnPreview).setOnClickListener { preview() }
@@ -787,7 +788,7 @@ class EditorActivity : Activity() {
         }
     }
 
-    private fun save(openDraft: Boolean = false, automatic: Boolean = false) {
+    private fun save(openDraft: Boolean = false, automatic: Boolean = false, openBot: Boolean = false) {
         if (!populated || saving || sharing) return
         if (pendingPhotos > 0) {
             Toast.makeText(this, "Дождитесь загрузки фото", Toast.LENGTH_SHORT).show()
@@ -822,6 +823,9 @@ class EditorActivity : Activity() {
                 if (automatic) {
                     findViewById<TextView>(R.id.txtTitle).text = "Статья"
                     status.text = "Сохранено на телефоне"
+                } else if (openBot) {
+                    status.text = "Статья сохранена на телефоне."
+                    startActivity(android.content.Intent(this, BotActivity::class.java).putExtra("article", entryId))
                 } else if (openDraft) {
                     findViewById<TextView>(R.id.txtTitle).text = "Статья"
                     findViewById<Button>(R.id.btnDelete).visibility = View.VISIBLE
@@ -915,6 +919,7 @@ class EditorActivity : Activity() {
             timer.removeCallbacks(autosave)
             timer.postDelayed(autosave, 1000)
         }
+        findViewById<Button>(R.id.btnBot).isEnabled = populated && !saving && !sharing && pendingPhotos == 0
         draftButton.isEnabled = populated && !saving && !sharing && pendingPhotos == 0
         saveButton.isEnabled = populated && !saving && !sharing && pendingPhotos == 0
         attach.isEnabled = populated && !saving && !sharing && pendingPhotos == 0

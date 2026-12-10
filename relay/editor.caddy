@@ -1,0 +1,7 @@
+editor.35-209-136-184.sslip.io {
+    header Cache-Control "no-store"
+    request_body {
+        max_size 26MB
+    }
+    reverse_proxy 127.0.0.1:8953
+}

@@ -1,0 +1,24 @@
+[Unit]
+Description=Article Editor Telegram relay
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=channel-editor
+WorkingDirectory=/var/lib/channel-editor
+ExecStart=/usr/bin/python3 -B /opt/channel-editor/server.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+MemoryMax=220M
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

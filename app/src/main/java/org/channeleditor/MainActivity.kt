@@ -142,7 +142,7 @@ class MainActivity : Activity() {
         feed.removeAllViews()
         if (query.isNotEmpty()) return
         feed.addView(TextView(this).apply {
-            text = "Первая статья\n\nДобавьте заголовок, текст и фотографии. Сохраните статью на телефоне или нажмите «Черновик», чтобы перенести её в Telegram.\n\nПубликацию вы подтверждаете в Telegram."
+            text = "Первая статья\n\nДобавьте заголовок, текст и фотографии. Нажмите «В бот», чтобы получить статью в личке, или «Черновик», чтобы продолжить редактирование в канале.\n\nПубликацию вы подтверждаете в Telegram."
             gravity = Gravity.CENTER
             textSize = 17f
             setTextColor(getColor(R.color.text))

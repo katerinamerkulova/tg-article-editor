@@ -15,6 +15,7 @@
             android:authorities="${applicationId}.entryshare"
             android:exported="false"
             android:grantUriPermissions="true" />
+        <activity android:name=".BotActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".TelegramArticleActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />

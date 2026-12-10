@@ -66,6 +66,22 @@ public class ArticleTest {
                     throw new AssertionError("Чтение XML за пределами первого буфера");
             }
         } finally { file.delete(); }
+        java.io.File jpg = java.io.File.createTempFile("private-name", ".jpg", new java.io.File("/data/local/tmp"));
+        try {
+            byte[] photo = {(byte)255,(byte)216,(byte)255,1,(byte)255,(byte)217};
+            java.nio.file.Files.write(jpg.toPath(), photo);
+            ContentBlock pic = new ContentBlock("photo", "", Collections.emptyList(), jpg.getName(), 1, 1, false);
+            BotArticle article = new BotArticle(Arrays.asList(title, pic, body), name -> jpg);
+            java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+            article.write(buf);
+            java.nio.ByteBuffer wire = java.nio.ByteBuffer.wrap(buf.toByteArray());
+            byte[] meta = new byte[wire.getInt()];
+            wire.get(meta);
+            String json = new String(meta, "UTF-8");
+            if (json.contains(jpg.getName()) || !json.contains(title.getText()) || wire.getInt()!=photo.length
+                || article.getSize()!=buf.size()) throw new AssertionError("Пакет статьи");
+            for (byte value : photo) if (wire.get()!=value) throw new AssertionError("Фото");
+        } finally { jpg.delete(); }
         System.out.println("ArticleTest OK");
     }
 }
